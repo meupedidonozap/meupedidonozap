@@ -46,20 +46,26 @@ describe.skipIf(process.env.CHECKIN_INTEGRATION !== '1')('persistência do ponto
     }).select('id').single();
   }
 
-  it('bloqueia acima do raio e não grava visita nem move o ponto', async () => {
-    const { error } = await visit(-26.48, -49.07, 0);
-    expect(error?.code).toBe('P0001');
+  it('acima do raio (loja liberando) permite a visita, grava no log e atualiza o ponto', async () => {
+    const { data: created, error } = await visit(-26.48, -49.07, 0);
+    expect(error?.code).toBeUndefined();
     const { data } = await client.from('customer_profiles').select('geo_lat,geo_lng').eq('id', customerId).single();
-    expect(Number(data?.geo_lat)).toBe(-26.5);
-    const { count } = await client.from('customer_visits').select('id', { count: 'exact', head: true }).eq('customer_profile_id', customerId);
-    expect(count).toBe(0);
+    expect(Number(data?.geo_lat)).toBe(-26.48);
+    const { data: log } = await client.from('customer_geo_changes').select('old_lat,new_lat,distance_meters,reason').eq('visit_id', created!.id).single();
+    expect(Number(log?.old_lat)).toBe(-26.5);
+    expect(Number(log?.new_lat)).toBe(-26.48);
+    expect(Number(log?.distance_meters)).toBeGreaterThan(300);
+    expect(log?.reason).toBe('Check-in fora do raio');
+    const { data: saved } = await client.from('customer_visits').select('distance_meters_at_checkin,out_of_range_reason').eq('id', created!.id).single();
+    expect(Number(saved?.distance_meters_at_checkin)).toBeGreaterThan(300);
+    expect(saved?.out_of_range_reason).toBe('Check-in fora do raio');
   });
 
   it('dentro do raio registra a visita sem mover o ponto', async () => {
-    const { error } = await visit(-26.5005, -49.07, 56);
+    const { error } = await visit(-26.4805, -49.07, 56);
     expect(error?.code).toBeUndefined();
     const { data } = await client.from('customer_profiles').select('geo_lat,geo_lng').eq('id', customerId).single();
-    expect(Number(data?.geo_lat)).toBe(-26.5);
+    expect(Number(data?.geo_lat)).toBe(-26.48);
   });
 
   it('cliente sem coordenada recebe a posição do check-in', async () => {

@@ -8,8 +8,8 @@ export function useCheckinPolicy(storeId: string) {
     queryFn: async () => {
       const { data, error } = await supabase.from('stores').select('slug, settings').eq('id', storeId).single();
       if (error) throw error;
-      const settings = data.settings as { maxCheckinDistanceMeters?: number } | null;
-      return checkinPolicy(data.slug, settings?.maxCheckinDistanceMeters ?? 300);
+      const settings = data.settings as { maxCheckinDistanceMeters?: number; blockCheckinOutOfRange?: boolean } | null;
+      return checkinPolicy(data.slug, settings?.maxCheckinDistanceMeters ?? 300, settings?.blockCheckinOutOfRange === true);
     },
     staleTime: 60_000,
   });

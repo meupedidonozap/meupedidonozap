@@ -654,6 +654,7 @@ function StoreAdminContent({ activeTab, setActiveTab }: { activeTab: string; set
   const [viewModeGrid, setViewModeGrid] = useState(true);
   const [sfPeriodDays, setSfPeriodDays] = useState('30');
   const [sfMaxDistance, setSfMaxDistance] = useState('300');
+  const [sfBlockOutOfRange, setSfBlockOutOfRange] = useState(false);
   const [sfReasons, setSfReasons] = useState<string[]>([]);
   const [sfNewReason, setSfNewReason] = useState('');
   const [titlesStartDate, setTitlesStartDate] = useState('');
@@ -747,6 +748,7 @@ function StoreAdminContent({ activeTab, setActiveTab }: { activeTab: string; set
     setViewModeGrid((store.settings as any)?.catalogViewModes?.grid !== false);
     setSfPeriodDays(String((store.settings as any)?.unvisitedPeriodDays ?? 30));
     setSfMaxDistance(String((store.settings as any)?.maxCheckinDistanceMeters ?? 300));
+    setSfBlockOutOfRange((store.settings as any)?.blockCheckinOutOfRange === true);
     setSfReasons(((store.settings as any)?.visitReasons as string[]) ?? DEFAULT_VISIT_REASONS);
     setTitlesStartDate((store.settings as any)?.titlesStartDate || '');
     setTitlesCompany((store.settings as any)?.titlesCompany || 'todas');
@@ -1068,6 +1070,7 @@ function StoreAdminContent({ activeTab, setActiveTab }: { activeTab: string; set
           catalogViewModes: { list: viewModeList, grid: viewModeGrid },
           unvisitedPeriodDays: Math.max(1, parseInt(sfPeriodDays, 10) || 30),
           maxCheckinDistanceMeters: Math.max(50, parseInt(sfMaxDistance, 10) || 300),
+          blockCheckinOutOfRange: sfBlockOutOfRange,
           visitReasons: sfReasons,
           titlesStartDate: titlesStartDate || undefined,
           titlesDateField,
@@ -2807,6 +2810,18 @@ function StoreAdminContent({ activeTab, setActiveTab }: { activeTab: string; set
                         onChange={(e) => setSfMaxDistance(e.target.value)}
                       />
                     </div>
+                  </div>
+
+                  <div className="flex items-start justify-between gap-3 rounded-md border p-3 sm:max-w-xl">
+                    <div className="space-y-1">
+                      <Label htmlFor="sf-block-out-of-range">Bloquear check-in fora do raio</Label>
+                      <p className="text-xs text-muted-foreground">
+                        {sfBlockOutOfRange
+                          ? 'Bloqueado: fora da distância máxima o check-in não é registrado.'
+                          : 'Liberado: o usuário é avisado, o check-in é registrado, o ponto do cliente no mapa é atualizado e a ocorrência fica no log de Alterações de localização.'}
+                      </p>
+                    </div>
+                    <Switch id="sf-block-out-of-range" checked={sfBlockOutOfRange} onCheckedChange={setSfBlockOutOfRange} />
                   </div>
 
                   <div className="space-y-2">

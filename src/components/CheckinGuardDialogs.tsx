@@ -11,14 +11,20 @@ interface Props {
   saving: boolean;
   onConfirmFirstPoint: () => void;
   onCancelFirstPoint: () => void;
-  /** Cliente com coordenada salva e usuário fora do raio: o check-in não é registrado. */
-  blocked: { name: string; distance: number } | null;
+  /** Cliente com coordenada salva e usuário fora do raio: avisa, permite continuar, registra no log e atualiza o ponto. */
+  outOfRange: { name: string; distance: number } | null;
+  outOfRangeSaving: boolean;
   radius: number;
+  onConfirmOutOfRange: () => void;
+  onCancelOutOfRange: () => void;
+  /** Loja com bloqueio ligado: o check-in fora do raio não é registrado. */
+  blocked: { name: string; distance: number } | null;
   onCloseBlocked: () => void;
 }
 
 export default function CheckinGuardDialogs({
-  firstPoint, saving, onConfirmFirstPoint, onCancelFirstPoint, blocked, radius, onCloseBlocked,
+  firstPoint, saving, onConfirmFirstPoint, onCancelFirstPoint,
+  outOfRange, outOfRangeSaving, radius, onConfirmOutOfRange, onCancelOutOfRange, blocked, onCloseBlocked,
 }: Props) {
   return (
     <>
@@ -47,6 +53,31 @@ export default function CheckinGuardDialogs({
             <AlertDialogCancel disabled={saving}>Cancelar</AlertDialogCancel>
             <AlertDialogAction disabled={saving} onClick={(e) => { e.preventDefault(); onConfirmFirstPoint(); }}>
               {saving && <Loader2 className="mr-1 h-4 w-4 animate-spin" />} Continuar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!outOfRange} onOpenChange={(o) => { if (!o && !outOfRangeSaving) onCancelOutOfRange(); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>ATENÇÃO: check-in fora do raio</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2 text-sm text-muted-foreground">
+                {outOfRange && (
+                  <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-foreground">
+                    Você está a <b>{formatDistance(outOfRange.distance)}</b> do ponto registrado de <b>{outOfRange.name}</b>.
+                    O limite é de <b>{radius} m</b>.
+                  </p>
+                )}
+                <p>O check-in será permitido, mas ficará registrado no log de Alterações de localização, e o ponto do cliente no mapa será atualizado para a sua posição atual. Deseja continuar?</p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={outOfRangeSaving}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction disabled={outOfRangeSaving} onClick={(e) => { e.preventDefault(); onConfirmOutOfRange(); }}>
+              {outOfRangeSaving && <Loader2 className="mr-1 h-4 w-4 animate-spin" />} Fazer check-in
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

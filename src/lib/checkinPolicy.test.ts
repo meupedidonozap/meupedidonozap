@@ -20,11 +20,19 @@ describe('check-in DiColore', () => {
     const decision = checkinDecision({ lat: -26.482, lng: -49.07 }, saved, 300);
     expect(decision.kind).toBe('allowed');
   });
-  it('cliente com coordenada acima de 300 m é bloqueado', () => {
+  it('cliente com coordenada acima de 300 m é avisado e pode continuar', () => {
     // 0,003 grau de latitude ≈ 334 m
     const decision = checkinDecision({ lat: -26.483, lng: -49.07 }, saved, 300);
-    expect(decision.kind).toBe('blocked');
-    expect(decision.kind === 'blocked' && Math.round(decision.distance)).toBe(334);
+    expect(decision.kind).toBe('out-of-range');
+    expect(decision.kind === 'out-of-range' && Math.round(decision.distance)).toBe(334);
+  });
+  it('com o bloqueio ligado na loja, acima de 300 m é bloqueado', () => {
+    expect(checkinDecision({ lat: -26.483, lng: -49.07 }, saved, 300, true).kind).toBe('blocked');
+    expect(checkinDecision({ lat: -26.482, lng: -49.07 }, saved, 300, true).kind).toBe('allowed');
+  });
+  it('a loja libera o check-in fora do raio por padrão', () => {
+    expect(checkinPolicy('dicolore').blocksOutOfRange).toBe(false);
+    expect(checkinPolicy('dicolore', 300, true).blocksOutOfRange).toBe(true);
   });
   it('o limite segue o valor configurado na loja', () => {
     expect(checkinDecision({ lat: -26.483, lng: -49.07 }, saved, 500).kind).toBe('allowed');

@@ -160,6 +160,8 @@ export interface StoreSettings {
   visitReasons?: string[];
   /** Força de vendas: distância máxima (metros) permitida no check-in. */
   maxCheckinDistanceMeters?: number;
+  /** Força de vendas: true bloqueia o check-in fora do raio; ausente/false avisa, libera e atualiza o ponto. */
+  blockCheckinOutOfRange?: boolean;
   /** Financeiro ERP: data mínima dos títulos exibidos, sem remover o histórico sincronizado. */
   titlesStartDate?: string;
   /** Financeiro ERP: campo usado para aplicar a data mínima. */

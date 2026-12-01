@@ -128,6 +128,8 @@ export default function CheckinDialog({
   const [oorSaving, setOorSaving] = useState(false);
   const [firstPoint, setFirstPoint] = useState<{ customer: CustomerRow; my: { lat: number; lng: number } } | null>(null);
   const [firstSaving, setFirstSaving] = useState(false);
+  const [farPoint, setFarPoint] = useState<{ customer: CustomerRow; my: { lat: number; lng: number }; dist: number } | null>(null);
+  const [farSaving, setFarSaving] = useState(false);
   const [blocked, setBlocked] = useState<{ customer: CustomerRow; dist: number } | null>(null);
   const [geoBatch, setGeoBatch] = useState<{ done: number; total: number; ok: number } | null>(null);
 
@@ -254,10 +256,11 @@ export default function CheckinDialog({
       }
 
       if (pointPolicy.fixesPoint) {
-        // DiColore: ponto vazio pede confirmação; ponto salvo fora do raio bloqueia.
-        const decision = checkinDecision(my, geo, maxDistanceMeters);
-        if (decision.kind === 'confirm-first-point') { setFirstPoint({ customer: c, my }); return; }
+        // DiColore: ponto vazio pede confirmação; fora do raio a loja libera (aviso, log e novo ponto) ou bloqueia.
+        const decision = checkinDecision(my, geo, maxDistanceMeters, pointPolicy.blocksOutOfRange);
         if (decision.kind === 'blocked') { setBlocked({ customer: c, dist: decision.distance }); return; }
+        if (decision.kind === 'confirm-first-point') { setFirstPoint({ customer: c, my }); return; }
+        if (decision.kind === 'out-of-range') { setFarPoint({ customer: c, my, dist: decision.distance }); return; }
         await finishCheckIn(c, my, decision.distance);
         return;
       }
@@ -311,6 +314,22 @@ export default function CheckinDialog({
       toast.error(e.message || 'Não foi possível registrar o check-in.');
     } finally {
       setFirstSaving(false);
+    }
+  }
+
+  async function confirmFarPoint() {
+    if (!farPoint) return;
+    setFarSaving(true);
+    try {
+      await finishCheckIn(farPoint.customer, farPoint.my, farPoint.dist);
+      qc.invalidateQueries({ queryKey: ['customer-geo-changes', storeId] });
+      qc.invalidateQueries({ queryKey: ['checkin-customers', storeId] });
+      toast.info('Ponto do cliente atualizado e ocorrência gravada no log de alterações de localização.');
+      setFarPoint(null);
+    } catch (e: any) {
+      toast.error(e.message || 'Não foi possível registrar o check-in.');
+    } finally {
+      setFarSaving(false);
     }
   }
 
@@ -741,8 +760,12 @@ export default function CheckinDialog({
         saving={firstSaving}
         onConfirmFirstPoint={confirmFirstPoint}
         onCancelFirstPoint={() => setFirstPoint(null)}
-        blocked={blocked ? { name: blocked.customer.name, distance: blocked.dist } : null}
+        outOfRange={farPoint ? { name: farPoint.customer.name, distance: farPoint.dist } : null}
+        outOfRangeSaving={farSaving}
         radius={maxDistanceMeters}
+        onConfirmOutOfRange={confirmFarPoint}
+        onCancelOutOfRange={() => setFarPoint(null)}
+        blocked={blocked ? { name: blocked.customer.name, distance: blocked.dist } : null}
         onCloseBlocked={() => setBlocked(null)}
       />
 

@@ -1,8 +1,14 @@
 # Roadmap
 
+## Check-in fora do raio DiColore: liberar ou bloquear
+- [x] Opção na loja: bloquear ou liberar check-in fora do raio (padrão liberar)
+- [x] Liberado: avisa, registra no log de alterações de localização e atualiza o ponto do cliente
+- [x] 9 testes da regra passaram, build OK
+- [ ] Conferir gravação real (log e novo ponto) com login de vendedor e GPS — depende de publicação e teste do usuário
+
 ## Check-in obrigatório no raio DiColore
 - [x] Cliente sem coordenada: aviso de confirmação antes de gravar o ponto
-- [x] Cliente com coordenada: bloqueio acima do raio configurado, também no servidor; 7 testes da regra passaram, build OK
+- [x] Cliente com coordenada: bloqueio acima do raio configurado (substituído pela opção liberar/bloquear acima)
 - [x] Ponto, alteração e visita de teste removidos da cliente 99298 (conferido no banco)
 - [ ] Conferir em aparelho com login de vendedor e GPS, e disponibilizar no site — depende de publicação e teste do usuário
 - [x] Tabelas 3 e 8: preços já chegam do ERP; tabela do cliente segue definida no MPZ (decisão do usuário)

@@ -205,6 +205,8 @@ function AtendimentoMain({ storeId, sellerCodes, isAdmin, visitReasons = DEFAULT
   const [outOfRange, setOutOfRange] = useState<{ customer: CustomerRow; my: { lat: number; lng: number }; dist: number | null } | null>(null);
   const [firstPoint, setFirstPoint] = useState<{ customer: CustomerRow; my: { lat: number; lng: number } } | null>(null);
   const [firstSaving, setFirstSaving] = useState(false);
+  const [farPoint, setFarPoint] = useState<{ customer: CustomerRow; my: { lat: number; lng: number }; dist: number } | null>(null);
+  const [farSaving, setFarSaving] = useState(false);
   const [blocked, setBlocked] = useState<{ customer: CustomerRow; dist: number } | null>(null);
   const [oorReason, setOorReason] = useState('');
   const [oorNotes, setOorNotes] = useState('');
@@ -378,10 +380,11 @@ function AtendimentoMain({ storeId, sellerCodes, isAdmin, visitReasons = DEFAULT
     const my = position ? await position : sellerCoords ?? (await acquireLocation());
     if (!my) return;
     if (pointPolicy.fixesPoint) {
-      // DiColore: ponto vazio pede confirmação; ponto salvo fora do raio bloqueia.
-      const decision = checkinDecision(my, geo, radius);
+      // DiColore: ponto vazio pede confirmação; fora do raio a loja libera (aviso, log e novo ponto) ou bloqueia.
+      const decision = checkinDecision(my, geo, radius, pointPolicy.blocksOutOfRange);
+        if (decision.kind === 'blocked') { setBlocked({ customer: c, dist: decision.distance }); return; }
       if (decision.kind === 'confirm-first-point') { setFirstPoint({ customer: c, my }); return; }
-      if (decision.kind === 'blocked') { setBlocked({ customer: c, dist: decision.distance }); return; }
+      if (decision.kind === 'out-of-range') { setFarPoint({ customer: c, my, dist: decision.distance }); return; }
     }
     const dist = pointPolicy.fixesPoint ? checkinDistance(my, geo) : geo ? haversineMeters(my.lat, my.lng, geo.lat, geo.lng) : Infinity;
     if (dist > radius) {
@@ -421,6 +424,26 @@ function AtendimentoMain({ storeId, sellerCodes, isAdmin, visitReasons = DEFAULT
       toast.error(e.message || 'Falha ao registrar check-in.');
     } finally {
       setFirstSaving(false);
+    }
+  }
+
+  async function confirmFarPoint() {
+    if (!farPoint) return;
+    const { customer: c, my, dist } = farPoint;
+    setFarSaving(true);
+    try {
+      await checkIn.mutateAsync({
+        storeId, customerProfileId: c.id, sellerCode: c.seller_code || null,
+        lat: my.lat, lng: my.lng, distanceMeters: dist,
+      });
+      await qc.invalidateQueries({ queryKey: ['customer-geo-changes', storeId] });
+      await qc.invalidateQueries({ queryKey: ['atendimento-customers', storeId] });
+      toast.success('Check-in registrado. Ponto do cliente atualizado e ocorrência gravada no log de alterações de localização.');
+      setFarPoint(null);
+    } catch (e: any) {
+      toast.error(e.message || 'Falha ao registrar check-in.');
+    } finally {
+      setFarSaving(false);
     }
   }
 
@@ -785,8 +808,12 @@ function AtendimentoMain({ storeId, sellerCodes, isAdmin, visitReasons = DEFAULT
         saving={firstSaving}
         onConfirmFirstPoint={confirmFirstPoint}
         onCancelFirstPoint={() => setFirstPoint(null)}
-        blocked={blocked ? { name: blocked.customer.name, distance: blocked.dist } : null}
+        outOfRange={farPoint ? { name: farPoint.customer.name, distance: farPoint.dist } : null}
+        outOfRangeSaving={farSaving}
         radius={radius}
+        onConfirmOutOfRange={confirmFarPoint}
+        onCancelOutOfRange={() => setFarPoint(null)}
+        blocked={blocked ? { name: blocked.customer.name, distance: blocked.dist } : null}
         onCloseBlocked={() => setBlocked(null)}
       />
 

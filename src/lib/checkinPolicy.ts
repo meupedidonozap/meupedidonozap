@@ -2,8 +2,8 @@ import { haversineMeters } from './geo';
 
 type Point = { lat: number; lng: number };
 
-export function checkinPolicy(slug: string, radius = 300) {
-  return { fixesPoint: slug === 'dicolore', radius };
+export function checkinPolicy(slug: string, radius = 300, blockOutOfRange = false) {
+  return { fixesPoint: slug === 'dicolore', radius, blocksOutOfRange: blockOutOfRange === true };
 }
 
 export function checkinDistance(point: Point, reference: Point | null) {
@@ -13,16 +13,19 @@ export function checkinDistance(point: Point, reference: Point | null) {
 export type CheckinDecision =
   | { kind: 'confirm-first-point' }
   | { kind: 'allowed'; distance: number }
+  | { kind: 'out-of-range'; distance: number }
   | { kind: 'blocked'; distance: number };
 
 /**
  * DiColore: sem ponto salvo, o usuário confirma a coordenada que será gravada;
- * com ponto salvo, o check-in acima do raio configurado é bloqueado.
+ * com ponto salvo e acima do raio configurado, a loja escolhe: liberar (avisa,
+ * registra no log de alterações de geolocalização e atualiza o ponto) ou bloquear.
  */
-export function checkinDecision(point: Point, reference: Point | null, radius: number): CheckinDecision {
+export function checkinDecision(point: Point, reference: Point | null, radius: number, blockOutOfRange = false): CheckinDecision {
   if (!reference) return { kind: 'confirm-first-point' };
   const distance = haversineMeters(point.lat, point.lng, reference.lat, reference.lng);
-  return distance > radius ? { kind: 'blocked', distance } : { kind: 'allowed', distance };
+  if (distance <= radius) return { kind: 'allowed', distance };
+  return { kind: blockOutOfRange ? 'blocked' : 'out-of-range', distance };
 }
 
 export function formatDistance(meters: number) {
