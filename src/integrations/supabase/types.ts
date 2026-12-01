@@ -3473,6 +3473,10 @@ export type Database = {
         Args: { _code: string; _store_id: string; _user_id: string }
         Returns: boolean
       }
+      is_televendas_operator_order: {
+        Args: { _order_key: string; _store_id: string; _user_id: string }
+        Returns: boolean
+      }
       link_dicolore_customer_access: {
         Args: {
           p_account_id: string

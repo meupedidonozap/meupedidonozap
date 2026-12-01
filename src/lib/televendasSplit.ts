@@ -14,3 +14,19 @@ export function isTelevendasInvoice(inv: TvInvoice, keys: Set<string>): boolean 
   if (!inv.pedido_codigo || inv.pedido_codigo === '0') return false;
   return keys.has(`${inv.filial_codigo}|${inv.pedido_codigo}`);
 }
+
+export interface TvInvoiceRow extends TvInvoice { vendedor_codigo: string | null; }
+
+/**
+ * Carteira = NFs dos vendedores atendidos. Televendas = NFs de pedidos emitidos pela operadora
+ * (pe001.pedtelven = S e pedotvcod = código dela), de qualquer vendedor; com um vendedor
+ * escolhido (allSellers = false) as duas partes ficam restritas a ele.
+ */
+export function splitTelevendasInvoices<T extends TvInvoiceRow>(
+  invoices: T[], keys: Set<string>, sellerCodes: string[], allSellers: boolean,
+): { portfolio: T[]; televendas: T[] } {
+  const mine = new Set(sellerCodes.map(norm).filter(Boolean));
+  const portfolio = invoices.filter(i => mine.has(norm(i.vendedor_codigo)));
+  const televendas = (allSellers ? invoices : portfolio).filter(i => isTelevendasInvoice(i, keys));
+  return { portfolio, televendas };
+}

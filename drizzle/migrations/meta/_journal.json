@@ -533,6 +533,20 @@
       "when": 1796152667948,
       "tag": "0075_dicolore_checkin_out_of_range_option",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796154983679,
+      "tag": "0076_dicolore_televendas_operator_orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796155002524,
+      "tag": "0077_dicolore_televendas_operator_policy_initplan",
+      "breakpoints": true
     }
   ]
 }

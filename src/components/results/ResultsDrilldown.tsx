@@ -1,4 +1,4 @@
-import { televendasOrderKeys, isTelevendasInvoice } from '@/lib/televendasSplit';
+import { televendasOrderKeys, splitTelevendasInvoices } from '@/lib/televendasSplit';
 import { useMemo, useState } from 'react';
 import { useDicoloreQuery as useQuery } from '@/hooks/useDicoloreQuery';
 import { ArrowDownRight, ArrowUpRight, Loader2, Minus, TrendingUp, Users, Package, MapPin, ShoppingCart, Receipt, DollarSign } from 'lucide-react';
@@ -94,12 +94,13 @@ export default function ResultsDrilldown({ storeId, mode, sellerCodes, userId, u
       let portfolio: { date: string; value: number; customer: string; key: string; seller: string }[] = [];
       let tvFlagged = 0;
       if (isTv) {
-        // Base igual ao relatório RTV307A: NFs dos vendedores atendidos (carteira); a parte do
-        // televendas são as NFs cujo pedido foi emitido pela operadora (pedtelven=S, pedotvcod).
+        // Carteira: NFs dos vendedores atendidos. Televendas: NFs de todo pedido emitido pela
+        // operadora (pedtelven=S, pedotvcod), de qualquer vendedor; o acesso é decidido no banco.
+        const allSellers = adminSeller === 'all';
         const inv = await fetchAll<any>((f, t) => {
           let q = supabase.from('customer_invoices').select('data_emissao, valor_total_nota_fiscal, filial_codigo, cliente_codigo, pedido_codigo, vendedor_codigo')
-            .eq('store_id', storeId).gte('data_emissao', since).range(f, t);
-          if (codeVariants.length) q = q.in('vendedor_codigo', codeVariants);
+            .eq('store_id', storeId).gte('data_emissao', since).order('id').range(f, t);
+          if (!allSellers && codeVariants.length) q = q.in('vendedor_codigo', codeVariants);
           if (company) q = q.eq('filial_codigo', company);
           return q;
         });
@@ -111,12 +112,13 @@ export default function ResultsDrilldown({ storeId, mode, sellerCodes, userId, u
         });
         const keys = televendasOrderKeys(tvRows, erpCode || '');
         tvFlagged = keys.size;
-        const mapped = inv.filter(i => i.data_emissao).map(i => ({
+        const split = splitTelevendasInvoices(inv.filter(i => i.data_emissao), keys, codes, allSellers);
+        const toRow = (i: any) => ({
           date: i.data_emissao, value: Number(i.valor_total_nota_fiscal) || 0, customer: i.cliente_codigo,
-          key: `${i.filial_codigo}|${i.pedido_codigo}`, seller: normCode(i.vendedor_codigo), isTv: isTelevendasInvoice(i, keys),
-        }));
-        portfolio = mapped;
-        orders = mapped.filter(m => m.isTv);
+          key: `${i.filial_codigo}|${i.pedido_codigo}`, seller: normCode(i.vendedor_codigo),
+        });
+        portfolio = split.portfolio.map(toRow);
+        orders = split.televendas.map(toRow);
       }
       let invoices: DatedValue[] = [];
       let visits: { date: string; value: number; dur: number }[] = [];
@@ -205,7 +207,7 @@ export default function ResultsDrilldown({ storeId, mode, sellerCodes, userId, u
       const cur = data!.orders.filter(o => inCurMonth(o.date));
       if (isTv) {
         const tvKeys = new Set(cur.map(o => o.key!).filter(Boolean));
-        const allKeys = data!.portfolio.filter(o => inCurMonth(o.date)).map(o => o.key);
+        const allKeys = Array.from(new Set([...data!.portfolio.filter(o => inCurMonth(o.date)).map(o => o.key), ...tvKeys]));
         const pq = new Map<string, number>();
         for (let i = 0; i < allKeys.length; i += 100) {
           const { data: rows } = await supabase.from('erp_order_items').select('order_key, produto_codigo, produto_descricao, quantidade, valor_total')
@@ -335,7 +337,7 @@ export default function ResultsDrilldown({ storeId, mode, sellerCodes, userId, u
           </SelectContent>
         </Select>
       )}
-      {isTv && <p className="text-sm text-muted-foreground">Notas faturadas de pedidos emitidos por você (televendas) comparadas com o total faturado da carteira dos vendedores que você atende.</p>}
+      {isTv && <p className="text-sm text-muted-foreground">Notas faturadas de todos os pedidos emitidos por você (televendas), de qualquer vendedor, comparadas com o total faturado da carteira dos vendedores que você atende.</p>}
       {isTv && data && data.tvFlagged === 0 && <p className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive">Pedidos do televendas ainda não sincronizados — rode a atualização de pedidos no computador do ERP.</p>}
       <div className="flex flex-wrap items-center gap-2 rounded-md border border-primary/40 bg-primary/5 p-2 text-sm">
         <span className="text-muted-foreground">Período analisado:</span>
