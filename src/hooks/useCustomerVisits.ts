@@ -45,13 +45,15 @@ export const DEFAULT_VISIT_REASONS = [
 ];
 
 
-export function useCustomerVisits(storeId: string | undefined, opts?: { onlyMine?: boolean; sinceIso?: string }) {
+export function useCustomerVisits(storeId: string | undefined, opts?: { onlyMine?: boolean; sinceIso?: string; untilIso?: string; enabled?: boolean }) {
   return useQuery({
-    queryKey: ['customer-visits', storeId, opts?.onlyMine, opts?.sinceIso],
+    queryKey: ['customer-visits', storeId, opts?.onlyMine, opts?.sinceIso, opts?.untilIso],
     queryFn: async () => {
+      if (!storeId) return [];
       let userId: string | null = null;
       if (opts?.onlyMine) {
         const { data: { user } } = await supabase.auth.getUser();
+        if (!user) throw new Error('Entre novamente para consultar seus atendimentos.');
         userId = user?.id ?? null;
       }
       const all: any[] = [];
@@ -59,11 +61,12 @@ export function useCustomerVisits(storeId: string | undefined, opts?: { onlyMine
         let q = supabase
           .from('customer_visits')
           .select('*')
-          .eq('store_id', storeId!)
+          .eq('store_id', storeId)
           .order('checked_in_at', { ascending: false })
           .order('id')
           .range(from, from + 999);
         if (opts?.sinceIso) q = q.gte('checked_in_at', opts.sinceIso);
+        if (opts?.untilIso) q = q.lt('checked_in_at', opts.untilIso);
         if (userId) q = q.eq('seller_user_id', userId);
         const { data, error } = await q;
         if (error) throw error;
@@ -72,7 +75,7 @@ export function useCustomerVisits(storeId: string | undefined, opts?: { onlyMine
       }
       return all as CustomerVisit[];
     },
-    enabled: !!storeId,
+    enabled: !!storeId && opts?.enabled !== false,
   });
 }
 

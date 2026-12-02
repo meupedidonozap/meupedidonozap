@@ -4,6 +4,7 @@ import { Search, UserPlus, Loader2, ShoppingCart, FileText } from 'lucide-react'
 import { Badge } from '@/components/ui/badge';
 import CustomerFileDialog from '@/components/CustomerFileDialog';
 import { customerTaxProfile } from '@/lib/customerTaxProfile';
+import { isProspect } from '@/lib/customerClassification';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
@@ -49,6 +50,7 @@ export default function SellerCustomerDialog({ open, onOpenChange: parentOnOpenC
   const createCustomer = useCreateCustomerProfileAdmin();
   const [draft] = useState(() => loadCustomerDraft(storeId));
   const [search, setSearch] = useState(draft?.search ?? '');
+  const [customerTab, setCustomerTab] = useState('clientes');
   const [mode, setMode] = useState<'existing' | 'new'>(createOnly ? 'new' : draft?.mode ?? 'existing');
   const [cnpjLoading, setCnpjLoading] = useState(false);
   const [duplicate, setDuplicate] = useState<string | null>(null);
@@ -105,15 +107,16 @@ export default function SellerCustomerDialog({ open, onOpenChange: parentOnOpenC
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
-    if (!term) return scoped.filter((p: any) => p.isActive !== false).slice(0, 300);
+    const category = rich ? scoped.filter(p => isProspect(p.customerCode) === (customerTab === 'prospects')) : scoped;
+    if (!term) return category.filter((p: any) => p.isActive !== false).slice(0, 300);
     const digits = term.replace(/\D/g, '');
-    return scoped.filter((c: any) => {
+    return category.filter((c: any) => {
       const hay = [c.name, c.nomeFantasia, c.customerCode, c.cpfCnpj, c.ie, c.whatsapp, c.city, c.uf, c.address]
         .filter(Boolean).join(' ').toLowerCase();
       if (hay.includes(term)) return true;
       return digits.length >= 3 && hay.replace(/\D/g, '').includes(digits);
     }).slice(0, 300);
-  }, [scoped, search]);
+  }, [scoped, search, rich, customerTab]);
 
   const handleCreate = async () => {
     const customerError = getCustomerRegistrationError(form, storeSlug);
@@ -180,6 +183,12 @@ export default function SellerCustomerDialog({ open, onOpenChange: parentOnOpenC
           </TabsList>
 
           <TabsContent value="existing" className="mt-3">
+            {rich && <Tabs value={customerTab} onValueChange={setCustomerTab} className="mb-3">
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="clientes">Clientes</TabsTrigger>
+                <TabsTrigger value="prospects">Prospects</TabsTrigger>
+              </TabsList>
+            </Tabs>}
             <div className="relative mb-3">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input className="pl-9" placeholder="Nome, código, WhatsApp ou CNPJ/CPF..." value={search} onChange={e => setSearch(e.target.value)} />

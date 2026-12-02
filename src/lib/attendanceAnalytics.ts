@@ -4,6 +4,11 @@ export function daysBetween(a: string, b: string) { return Math.round((Date.pars
 export function periodBounds(period: string, today: string) {
   const [year, month] = today.split('-').map(Number);
   if (period === 'today') return { from: today, to: today };
+  const shift = (days: number) => new Date(Date.parse(today + 'T12:00:00Z') + days * 86400000).toISOString().slice(0, 10);
+  if (period === 'yesterday') return { from: shift(-1), to: shift(-1) };
+  const weekday = (new Date(today + 'T12:00:00Z').getUTCDay() + 6) % 7;
+  if (period === 'week') return { from: shift(-weekday), to: today };
+  if (period === 'previous-week') return { from: shift(-weekday - 7), to: shift(-weekday - 1) };
   if (period === 'month') return { from: `${today.slice(0, 7)}-01`, to: today };
   if (period === 'previous') {
     const last = new Date(Date.UTC(year, month - 1, 0)).toISOString().slice(0, 10);

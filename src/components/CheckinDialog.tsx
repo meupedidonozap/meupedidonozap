@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, MapPin, Search, LogIn as LogInIcon, LogOut as LogOutIcon, ShoppingCart, History, Clock, UserPlus } from 'lucide-react';
 import SellerCustomerDialog from '@/components/SellerCustomerDialog';
 import { customerTaxProfile } from '@/lib/customerTaxProfile';
+import { isProspect } from '@/lib/customerClassification';
+import { dayKey, periodBounds } from '@/lib/attendanceAnalytics';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -61,9 +63,9 @@ function fullAddress(c: CustomerRow) {
   ].filter(Boolean).join(' - ');
 }
 
-function useWalletCustomers(storeId: string | undefined, sellerCodes: string[]) {
+function useWalletCustomers(storeId: string | undefined, sellerCodes: string[], includeInactive = false) {
   return useQuery({
-    queryKey: ['checkin-customers', storeId, sellerCodes.join(',')],
+    queryKey: ['checkin-customers', storeId, sellerCodes.join(','), includeInactive],
     queryFn: async () => {
       const all: any[] = [];
       for (let from = 0; from < 20000; from += 1000) {
@@ -80,7 +82,7 @@ function useWalletCustomers(storeId: string | undefined, sellerCodes: string[]) 
         all.push(...(data ?? []));
         if (!data || data.length < 1000) break;
       }
-      return all.filter((r: any) => r.is_active !== false) as CustomerRow[];
+      return (includeInactive ? all : all.filter(r => r.is_active !== false)) as (CustomerRow & { is_active?: boolean })[];
     },
     enabled: !!storeId,
   });
@@ -110,6 +112,15 @@ export default function CheckinDialog({
   const qc = useQueryClient();
   const { data: pointPolicy } = useCheckinPolicy(storeId);
   const [search, setSearch] = useState('');
+  const enhanced = storeSlug === 'dicolore';
+  const [tab, setTab] = useState('clientes');
+  const [visitPeriod, setVisitPeriod] = useState('today');
+  const visitDateTime = (iso: string) => enhanced ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : formatDateTime(iso);
+  const today = dayKey(new Date().toISOString());
+  const [customPeriod, setCustomPeriod] = useState({ from: today, to: today });
+  const visitBounds = visitPeriod === 'custom' ? customPeriod : periodBounds(visitPeriod, today);
+  const validVisitPeriod = Boolean(visitBounds.from && visitBounds.to && visitBounds.from <= visitBounds.to && visitBounds.to <= today);
+  const visitEnd = validVisitPeriod ? new Date(Date.parse(visitBounds.to + 'T00:00:00-03:00') + 86400000).toISOString() : undefined;
   const [onlyUnvisited, setOnlyUnvisited] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [historyOf, setHistoryOf] = useState<CustomerRow | null>(null);
@@ -133,7 +144,7 @@ export default function CheckinDialog({
   const [blocked, setBlocked] = useState<{ customer: CustomerRow; dist: number } | null>(null);
   const [geoBatch, setGeoBatch] = useState<{ done: number; total: number; ok: number } | null>(null);
 
-  const { data: customers = [], isLoading } = useWalletCustomers(storeId, sellerCodes);
+  const { data: customers = [], isLoading } = useWalletCustomers(storeId, sellerCodes, enhanced);
   const sinceIso = useMemo(
     () => new Date(Date.now() - Math.max(unvisitedPeriodDays, 1) * 24 * 3600 * 1000).toISOString(),
     [unvisitedPeriodDays],
@@ -142,6 +153,10 @@ export default function CheckinDialog({
   const onlyMine = sellerCodes.length > 0;
   const { data: periodVisits = [] } = useCustomerVisits(storeId, { onlyMine, sinceIso });
   const { data: allVisits = [] } = useCustomerVisits(storeId, { onlyMine });
+  const { data: selectedVisits = [], isLoading: visitsLoading, isError: visitsError, refetch: retryVisits } = useCustomerVisits(storeId, {
+    onlyMine, sinceIso: visitBounds.from + 'T00:00:00-03:00', untilIso: visitEnd,
+    enabled: enhanced && tab === 'atendimentos' && validVisitPeriod,
+  });
 
   const checkIn = useCheckIn();
   const checkOut = useCheckOut();
@@ -169,7 +184,8 @@ export default function CheckinDialog({
   }, [allVisits]);
 
   const filtered = useMemo(() => {
-    let base = customers;
+    let base = customers.filter(c => c.is_active !== false);
+    if (enhanced) base = base.filter(c => isProspect(c.customer_code) === (tab === 'prospects'));
     if (onlyUnvisited) base = base.filter(c => isUnattendedCustomer(c.id, visitedInPeriod, openVisitByCustomer));
     const q = search.trim().toLowerCase();
     if (!q) return base.slice(0, 400);
@@ -179,7 +195,7 @@ export default function CheckinDialog({
       if (hay.includes(q)) return true;
       return digits.length >= 3 && hay.replace(/\D/g, '').includes(digits);
     }).slice(0, 400);
-  }, [customers, onlyUnvisited, visitedInPeriod, openVisitByCustomer, search]);
+  }, [customers, onlyUnvisited, visitedInPeriod, openVisitByCustomer, search, enhanced, tab]);
 
   const mapPoints = useMemo<MapPoint[]>(() => filtered
     .filter(c => c.geo_lat != null && c.geo_lng != null)
@@ -430,13 +446,14 @@ export default function CheckinDialog({
         <DialogContent className="max-w-3xl max-h-[92vh] overflow-hidden flex flex-col">
           <DialogHeader><DialogTitle>Atendimento — Check-in de clientes</DialogTitle></DialogHeader>
 
-          <Tabs defaultValue="clientes" className="flex-1 min-h-0 overflow-hidden flex flex-col">
+          <Tabs value={tab} onValueChange={setTab} className="flex-1 min-h-0 overflow-hidden flex flex-col">
             <TabsList className="w-full shrink-0">
               <TabsTrigger value="clientes" className="flex-1">Clientes</TabsTrigger>
-              <TabsTrigger value="hoje" className="flex-1">Visitas de hoje ({todayCount})</TabsTrigger>
+              {enhanced && <TabsTrigger value="prospects" className="flex-1">Prospects</TabsTrigger>}
+              <TabsTrigger value={enhanced ? 'atendimentos' : 'hoje'} className="flex-1">{enhanced ? 'Atendimentos' : `Visitas de hoje (${todayCount})`}</TabsTrigger>
             </TabsList>
 
-            <TabsContent value="clientes" className="mt-3 flex-1 min-h-0 overflow-hidden flex flex-col space-y-3 data-[state=inactive]:hidden">
+            <TabsContent value={tab === 'prospects' ? 'prospects' : 'clientes'} className="mt-3 flex-1 min-h-0 overflow-hidden flex flex-col space-y-3 data-[state=inactive]:hidden">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input className="pl-9" placeholder="Nome, código, cidade ou CNPJ..." value={search} onChange={e => setSearch(e.target.value)} />
@@ -450,7 +467,7 @@ export default function CheckinDialog({
                 >
                   {periodLabel} {onlyUnvisited ? '✕' : ''}
                 </Badge>
-                <span className="text-xs text-muted-foreground">{filtered.length} clientes</span>
+                <span className="text-xs text-muted-foreground">{filtered.length} {tab === 'prospects' ? 'prospects' : 'clientes'}</span>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -574,31 +591,46 @@ export default function CheckinDialog({
               </div>
             </TabsContent>
 
-            <TabsContent value="hoje" className="mt-3 flex-1 min-h-0 overflow-hidden data-[state=inactive]:hidden">
-              <div className="h-full min-h-[300px] overflow-y-auto overscroll-contain rounded-md border [scrollbar-width:thin] [scrollbar-gutter:stable]">
+            <TabsContent value={enhanced ? 'atendimentos' : 'hoje'} className="mt-3 flex-1 min-h-0 overflow-hidden flex flex-col gap-3 data-[state=inactive]:hidden">
+              {enhanced && <>
+                <Select value={visitPeriod} onValueChange={setVisitPeriod}>
+                  <SelectTrigger aria-label="Período dos atendimentos"><SelectValue /></SelectTrigger>
+                  <SelectContent>{[['today', 'Hoje'], ['yesterday', 'Ontem'], ['week', 'Esta semana'], ['previous-week', 'Semana passada'], ['month', 'Este mês'], ['previous', 'Mês passado'], ['custom', 'Selecionar datas']].map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+                </Select>
+                {visitPeriod === 'custom' && <div className="grid grid-cols-2 gap-2">
+                  <div><Label htmlFor="visit-from">De</Label><Input id="visit-from" type="date" max={today} value={customPeriod.from} onChange={e => setCustomPeriod(p => ({ ...p, from: e.target.value }))} /></div>
+                  <div><Label htmlFor="visit-to">Até</Label><Input id="visit-to" type="date" max={today} value={customPeriod.to} onChange={e => setCustomPeriod(p => ({ ...p, to: e.target.value }))} /></div>
+                </div>}
+                {validVisitPeriod ? <p className="text-xs text-muted-foreground">{visitBounds.from.split('-').reverse().join('/')} a {visitBounds.to.split('-').reverse().join('/')} • {selectedVisits.length} atendimentos</p> : <p className="text-sm text-destructive">Selecione um intervalo válido, sem datas futuras.</p>}
+              </>}
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain rounded-md border [scrollbar-width:thin] [scrollbar-gutter:stable]">
                 {(() => {
                   const start = new Date(); start.setHours(0, 0, 0, 0);
-                  const rows = allVisits.filter(v => new Date(v.checked_in_at) >= start);
-                  if (rows.length === 0) return <p className="p-6 text-center text-sm text-muted-foreground">Nenhuma visita registrada hoje.</p>;
+                  if (enhanced && !validVisitPeriod) return null;
+                  if (enhanced && visitsLoading) return <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin" /></div>;
+                  if (enhanced && visitsError) return <div className="p-6 text-center space-y-2"><p className="text-sm text-destructive">Não foi possível carregar os atendimentos.</p><Button variant="outline" onClick={() => void retryVisits()}>Tentar novamente</Button></div>;
+                  const rows = enhanced ? selectedVisits : allVisits.filter(v => new Date(v.checked_in_at) >= start);
+                  if (rows.length === 0) return <p className="p-6 text-center text-sm text-muted-foreground">{enhanced ? 'Nenhum atendimento registrado neste período.' : 'Nenhuma visita registrada hoje.'}</p>;
                   const nameById = new Map(customers.map(c => [c.id, c.name]));
                   const byId = new Map(customers.map(c => [c.id, c]));
                   return (
                     <div className="divide-y">
                       {rows.map(v => (
                         <div key={v.id} className="p-3 text-sm">
-                          <p className="font-medium">{nameById.get(v.customer_profile_id) || 'Cliente'}</p>
+                          <p className="font-medium">{nameById.get(v.customer_profile_id) || 'Cliente'}{enhanced && byId.get(v.customer_profile_id) && isProspect(byId.get(v.customer_profile_id)?.customer_code) && <Badge variant="secondary" className="ml-2">PROSPECT</Badge>}</p>
                           <p className="text-xs text-muted-foreground">
-                            Entrada {formatDateTime(v.checked_in_at)}
-                            {v.checked_out_at ? ` • Saída ${formatDateTime(v.checked_out_at)}` : ' • em andamento'}
+                            Entrada {visitDateTime(v.checked_in_at)}
+                            {v.checked_out_at ? ` • Saída ${visitDateTime(v.checked_out_at)}` : ' • em andamento'}
                           </p>
                           <p className="text-xs text-muted-foreground flex items-center gap-1">
                             <Clock className="h-3 w-3" /> {formatDuration(v.duration_seconds)}
                             {v.checkout_reason ? ` • ${v.checkout_reason}` : ''}
                           </p>
+                          {v.checkout_notes && <p className="mt-1 text-xs whitespace-pre-wrap">{v.checkout_notes}</p>}
                           {!v.checked_out_at && (
                             <div className="mt-2 flex flex-wrap gap-2">
                               {byId.get(v.customer_profile_id) && (
-                                <Button size="sm" className="bg-success text-success-foreground hover:bg-success/90" onClick={() => startOrder(byId.get(v.customer_profile_id)!)}>
+                                <Button size="sm" className="bg-success text-success-foreground hover:bg-success/90" onClick={() => { const customer = byId.get(v.customer_profile_id); if (customer) startOrder(customer); }}>
                                   <ShoppingCart className="mr-1 h-4 w-4" /> Novo Pedido
                                 </Button>
                               )}
@@ -665,6 +697,7 @@ export default function CheckinDialog({
             qc.invalidateQueries({ queryKey: ['checkin-customers', storeId] });
             setOnlyUnvisited(false);
             setSearch(c.name || '');
+            if (enhanced) setTab(isProspect(c.customerCode) ? 'prospects' : 'clientes');
             setAskNew(c);
           }}
         />

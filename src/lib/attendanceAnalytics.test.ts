@@ -3,6 +3,23 @@ import { attendanceReport, periodBounds, validSettings, type AttendanceClient, t
 const client = (id: string, code: string, seller = '32'): AttendanceClient => ({ id, customer_code: code, name: id, nome_fantasia: null, seller_code: seller, city: 'Joinville', uf: 'SC', data_ultima_compra: null });
 const visit = (id: string, date: string, seller = '32', duration: number | null = 600): AttendanceVisit => ({ id: date + id, customer_profile_id: id, seller_code: seller, seller_user_id: seller, checked_in_at: date + 'T15:00:00Z', checked_out_at: duration == null ? null : date + 'T15:10:00Z', duration_seconds: duration, checkout_reason: 'Sem interesse', checkout_notes: null, distance_meters_at_checkin: 10, out_of_range_reason: null });
 describe('supervisão de atendimento', () => {
+  it('hoje usa apenas o dia atual', () => {
+    expect(periodBounds('today', '2026-12-02')).toEqual({ from: '2026-12-02', to: '2026-12-02' });
+  });
+  it('ontem exclui atendimentos de hoje', () => {
+    expect(periodBounds('yesterday', '2026-12-02')).toEqual({ from: '2026-12-01', to: '2026-12-01' });
+    expect(periodBounds('yesterday', '2027-01-01')).toEqual({ from: '2026-12-31', to: '2026-12-31' });
+  });
+  it('semana passada é segunda a domingo, não últimos sete dias', () => {
+    expect(periodBounds('previous-week', '2026-12-02')).toEqual({ from: '2026-11-23', to: '2026-11-29' });
+    expect(periodBounds('previous-week', '2026-11-29')).toEqual({ from: '2026-11-16', to: '2026-11-22' });
+  });
+  it('esta semana começa na segunda-feira', () => {
+    expect(periodBounds('week', '2026-12-02')).toEqual({ from: '2026-11-30', to: '2026-12-02' });
+  });
+  it('mês passado inclui todo novembro', () => {
+    expect(periodBounds('previous', '2026-12-02')).toEqual({ from: '2026-11-01', to: '2026-11-30' });
+  });
   it('resumos mantêm última visita de outra carteira, faturamento e conversão', () => {
     const clients = [client('a', '001', '53'), client('b', '1', '53')];
     const visits = [visit('a', '2026-08-01', '32'), visit('b', '2026-11-02', '53')];

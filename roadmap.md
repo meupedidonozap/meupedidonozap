@@ -309,3 +309,9 @@
 - [x] Seleção de cliente no mesmo formato do check-in, com acesso à ficha
 - [x] "Novo cliente" na tela de check-in, com a pergunta de check-in logo após cadastrar
 - [ ] Conferir em aparelho real com login de vendedor — depende de teste após publicar
+
+## Atendimentos por período e Prospects DiColore
+- [x] Períodos hoje, ontem, semana passada, mês passado e intervalo personalizado
+- [x] Separar Clientes e Prospects no check-in e na seleção do catálogo
+- [x] 31 testes passaram; sessão admin real confirmou abas e períodos: ontem 31, semana passada 46, mês passado 98 atendimentos; celular 390px conferido; aviso exclusivo DiColore
+- [ ] Disponibilizar no site — depende de publicação pelo usuário
