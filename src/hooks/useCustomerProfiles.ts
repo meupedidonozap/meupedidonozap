@@ -158,6 +158,8 @@ export function useUpdateCustomerProfileAdmin() {
       priceTable?: 1 | 3 | 4 | 8 | 9 | 11;
       customerCode?: string;
       noDiscount?: boolean;
+      /** Grava somente se o cadastro ainda não tiver código do ERP (edição feita pelo vendedor). */
+      prospectOnly?: boolean;
     }) => {
       const update: any = {};
       if (params.name !== undefined) update.name = params.name;
@@ -179,14 +181,21 @@ export function useUpdateCustomerProfileAdmin() {
       const { data: auth, error: authError } = await supabase.auth.getUser();
       if (authError || !auth.user) throw new Error('Faça login novamente.');
 
-      const { error } = await supabase
+      let write = supabase
         .from('customer_profiles')
         .update(update)
-        .eq('id', params.id).eq('store_id', params.storeId).select().single();
+        .eq('id', params.id).eq('store_id', params.storeId);
+      if (params.prospectOnly) write = write.or('customer_code.is.null,customer_code.eq.');
+      const { data, error } = await write.select().maybeSingle();
       if (error) throw error;
+      if (!data) throw new Error(params.prospectOnly
+        ? 'Este cadastro já recebeu código do ERP e não pode mais ser alterado aqui.'
+        : 'Não foi possível salvar o cadastro.');
     },
     onSuccess: (_, params) => {
       qc.invalidateQueries({ queryKey: ['store-customer-profiles', params.storeId] });
+      qc.invalidateQueries({ queryKey: ['checkin-customers', params.storeId] });
+      qc.invalidateQueries({ queryKey: ['customer-file', params.storeId, params.id] });
       qc.invalidateQueries({ queryKey: ['customer-profile'] });
       qc.invalidateQueries({ queryKey: ['selected-customer-profile'] });
     },

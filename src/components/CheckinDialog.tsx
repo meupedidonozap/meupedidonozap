@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, MapPin, Search, LogIn as LogInIcon, LogOut as LogOutIcon, ShoppingCart, History, Clock, UserPlus } from 'lucide-react';
+import { Loader2, MapPin, Search, LogIn as LogInIcon, LogOut as LogOutIcon, ShoppingCart, History, Clock, UserPlus, Pencil } from 'lucide-react';
 import SellerCustomerDialog from '@/components/SellerCustomerDialog';
 import { customerTaxProfile } from '@/lib/customerTaxProfile';
 import { isProspect } from '@/lib/customerClassification';
@@ -129,6 +129,7 @@ export default function CheckinDialog({
   const [notes, setNotes] = useState('');
   const [fileOf, setFileOf] = useState<CustomerRow | null>(null);
   const [creating, setCreating] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [askNew, setAskNew] = useState<SellerCustomer | null>(null);
   const [gpsHelp, setGpsHelp] = useState<{ kind: GeoErrorKind; customer: CustomerRow } | null>(null);
   const [view, setView] = useState<'lista' | 'mapa'>('lista');
@@ -588,6 +589,11 @@ export default function CheckinDialog({
                             <Button size="sm" variant="ghost" onClick={() => setHistoryOf(c)}>
                               <History className="mr-1 h-4 w-4" /> Histórico
                             </Button>
+                            {enhanced && isProspect(c.customer_code) && (
+                              <Button size="sm" variant="outline" onClick={() => setEditingId(c.id)}>
+                                <Pencil className="mr-1 h-4 w-4" /> Editar
+                              </Button>
+                            )}
                           </div>
                         </div>
                       );
@@ -689,7 +695,19 @@ export default function CheckinDialog({
         </DialogContent>
       </Dialog>
 
-      <CustomerFileDialog customer={fileOf} storeId={storeId || ""} onClose={() => setFileOf(null)} />
+      <CustomerFileDialog customer={fileOf} storeId={storeId || ""} onClose={() => setFileOf(null)} onEdit={enhanced ? (c) => setEditingId(c.id) : undefined} />
+
+      {storeSlug && enhanced && (
+        <SellerCustomerDialog
+          editCustomerId={editingId}
+          open={!!editingId}
+          onOpenChange={(o) => { if (!o) setEditingId(null); }}
+          storeId={storeId}
+          storeSlug={storeSlug}
+          sellerCodes={sellerCodes}
+          onSelected={() => undefined}
+        />
+      )}
 
       {storeSlug && (
         <SellerCustomerDialog

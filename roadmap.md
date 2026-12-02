@@ -326,3 +326,8 @@
 - [x] Separar Clientes e Prospects no check-in e na seleção do catálogo
 - [x] 31 testes passaram; sessão admin real confirmou abas e períodos: ontem 31, semana passada 46, mês passado 98 atendimentos; celular 390px conferido; aviso exclusivo DiColore
 - [ ] Disponibilizar no site — depende de publicação pelo usuário
+
+## DiColore: editar prospect
+- [x] Botão "Editar" nos prospects (seleção de cliente, check-in e ficha), com o formulário preenchido
+- [x] Cliente com código do ERP continua somente leitura para o vendedor
+- [ ] Disponibilizar no site — depende de publicação pelo usuário

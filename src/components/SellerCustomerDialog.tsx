@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadCustomerDraft, saveCustomerDraft, clearCustomerDraft } from '@/lib/customerDraft';
-import { Search, UserPlus, Loader2, ShoppingCart, FileText } from 'lucide-react';
+import { Search, UserPlus, Loader2, ShoppingCart, FileText, Pencil, Save } from 'lucide-react';
+import { prospectEditForm } from '@/lib/prospectEdit';
 import { Badge } from '@/components/ui/badge';
 import CustomerFileDialog from '@/components/CustomerFileDialog';
 import { customerTaxProfile } from '@/lib/customerTaxProfile';
@@ -13,7 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { toast } from 'sonner';
-import { useStoreCustomerProfiles, useCreateCustomerProfileAdmin } from '@/hooks/useCustomerProfiles';
+import { useStoreCustomerProfiles, useCreateCustomerProfileAdmin, useUpdateCustomerProfileAdmin } from '@/hooks/useCustomerProfiles';
 import { formatCPFCNPJ, formatPhone, formatCEP } from '@/lib/formatters';
 import { fetchAddressByCep } from '@/lib/cepLookup';
 import type { SellerCustomer } from '@/contexts/SellerContext';
@@ -37,9 +38,13 @@ interface Props {
   onSelected: (customer: SellerCustomer) => void;
   /** Só o cadastro de novo cliente (usado na tela de check-in). */
   createOnly?: boolean;
+  /** Abre direto na edição deste PROSPECT (usado na tela de check-in). */
+  editCustomerId?: string | null;
+  onSaved?: () => void;
 }
 
-export default function SellerCustomerDialog({ open, onOpenChange: parentOnOpenChange, storeId, storeSlug, sellerCodes, onSelected, createOnly = false }: Props) {
+export default function SellerCustomerDialog({ open, onOpenChange: parentOnOpenChange, storeId, storeSlug, sellerCodes, onSelected, createOnly: createOnlyProp = false, editCustomerId = null, onSaved }: Props) {
+  const createOnly = createOnlyProp || !!editCustomerId;
   const defaultPriceTable = resolveStorePriceTable(storeSlug);
   const { data: profiles = [], isLoading } = useStoreCustomerProfiles(storeId, !createOnly && (storeSlug !== 'dicolore' || open), storeSlug === 'dicolore' ? sellerCodes : []);
   const rich = storeSlug === 'dicolore';
@@ -48,6 +53,11 @@ export default function SellerCustomerDialog({ open, onOpenChange: parentOnOpenC
   const [selecting, setSelecting] = useState(false);
   useDicoloreRefresh(storeId, CUSTOMER_DATA, open && !createOnly);
   const createCustomer = useCreateCustomerProfileAdmin();
+  const updateCustomer = useUpdateCustomerProfileAdmin();
+  const [innerEditId, setInnerEditId] = useState<string | null>(null);
+  const [editLoading, setEditLoading] = useState(false);
+  const originalDoc = useRef('');
+  const editId = editCustomerId || innerEditId;
   const [draft] = useState(() => loadCustomerDraft(storeId));
   const [search, setSearch] = useState(draft?.search ?? '');
   const [customerTab, setCustomerTab] = useState('clientes');
@@ -57,7 +67,8 @@ export default function SellerCustomerDialog({ open, onOpenChange: parentOnOpenC
 
   const checkDuplicate = async (doc: string): Promise<string | null> => {
     const d = doc.replace(/\D/g, '');
-    if (d.length !== 11 && d.length !== 14) { setDuplicate(null); return null; }
+    // Na edição, o próprio documento já gravado não é duplicidade.
+    if ((d.length !== 11 && d.length !== 14) || (editId && d === originalDoc.current)) { setDuplicate(null); return null; }
     const { data } = await (supabase.rpc as any)('find_customer_by_document', { p_store_id: storeId, p_doc: d });
     const row = Array.isArray(data) ? data[0] : null;
     if (!row) { setDuplicate(null); return null; }
@@ -75,12 +86,12 @@ export default function SellerCustomerDialog({ open, onOpenChange: parentOnOpenC
 
   // Guarda o rascunho para não perder o que foi digitado ao sair para outro app.
   const latest = useRef({ form, mode, search, open });
-  latest.current = { form, mode, search, open };
+  latest.current = { form, mode, search, open: open && !editId };
   useEffect(() => {
-    if (!open) return;
+    if (!open || editId) return;
     const t = setTimeout(() => saveCustomerDraft(storeId, latest.current), 300);
     return () => clearTimeout(t);
-  }, [form, mode, search, open, storeId]);
+  }, [form, mode, search, open, storeId, editId]);
   useEffect(() => {
     const flush = () => { if (latest.current.open) saveCustomerDraft(storeId, latest.current); };
     const onVis = () => { if (document.visibilityState === 'hidden') flush(); };
@@ -89,9 +100,61 @@ export default function SellerCustomerDialog({ open, onOpenChange: parentOnOpenC
     return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', flush); };
   }, [storeId]);
 
+  const loadForEdit = async (id: string): Promise<boolean> => {
+    setEditLoading(true);
+    try {
+      const { data, error } = await supabase.from('customer_profiles').select('*').eq('store_id', storeId).eq('id', id).maybeSingle();
+      if (error) throw error;
+      const loaded = prospectEditForm(data as any, defaultPriceTable);
+      if (!loaded) throw new Error('Este cadastro já tem código do ERP e não pode ser alterado aqui.');
+      originalDoc.current = loaded.cpfCnpj.replace(/\D/g, '');
+      setDuplicate(null);
+      setForm(loaded);
+      return true;
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Não foi possível abrir o cadastro.');
+      return false;
+    } finally { setEditLoading(false); }
+  };
+  const startEdit = async (id: string) => {
+    if (await loadForEdit(id)) { setInnerEditId(id); setMode('new'); }
+  };
+  const stopEdit = () => { setInnerEditId(null); originalDoc.current = ''; setForm(emptyForm); setDuplicate(null); setMode('existing'); };
+  useEffect(() => {
+    if (!open || !editCustomerId) return;
+    setMode('new');
+    void loadForEdit(editCustomerId).then(ok => { if (!ok) parentOnOpenChange(false); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, editCustomerId]);
+
+  const handleSaveEdit = async () => {
+    if (!editId) return;
+    const customerError = getCustomerRegistrationError(form, storeSlug);
+    if (customerError) { toast.error(customerError); return; }
+    const dup = await checkDuplicate(form.cpfCnpj);
+    if (dup) { toast.error(dup); return; }
+    try {
+      await updateCustomer.mutateAsync({
+        id: editId, storeId, prospectOnly: true,
+        name: form.name.trim().toUpperCase(),
+        whatsapp: form.whatsapp, cpfCnpj: form.cpfCnpj, ie: form.ie,
+        cep: form.cep, uf: form.uf, city: form.city, neighborhood: form.neighborhood,
+        address: form.address, number: form.number, complement: form.complement,
+        priceTable: Number(form.priceTable) as 1 | 3 | 4 | 8 | 9 | 11,
+        ...(sellerCodes.length > 1 && form.sellerCode ? { sellerCode: form.sellerCode } : {}),
+      });
+      toast.success('Cadastro atualizado');
+      onSaved?.();
+      if (editCustomerId) onOpenChange(false); else stopEdit();
+    } catch (e: any) {
+      toast.error(e.message || 'Erro ao salvar o cadastro');
+    }
+  };
+
   const onOpenChange = (o: boolean) => {
     if (!o) {
-      clearCustomerDraft(storeId);
+      setInnerEditId(null); originalDoc.current = '';
+      if (!editId) clearCustomerDraft(storeId);
       setForm(emptyForm); setSearch(''); setMode(createOnly ? 'new' : 'existing'); setDuplicate(null);
     }
     parentOnOpenChange(o);
@@ -174,10 +237,10 @@ export default function SellerCustomerDialog({ open, onOpenChange: parentOnOpenC
     <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader><DialogTitle>{createOnly ? 'Novo cliente' : 'Selecionar cliente'}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{editId ? 'Editar prospect' : createOnly ? 'Novo cliente' : 'Selecionar cliente'}</DialogTitle></DialogHeader>
 
         <Tabs value={mode} onValueChange={v => setMode(v as any)}>
-          <TabsList className={createOnly ? 'hidden' : 'w-full'}>
+          <TabsList className={createOnly || editId ? 'hidden' : 'w-full'}>
             <TabsTrigger value="existing" className="flex-1">Minha carteira</TabsTrigger>
             <TabsTrigger value="new" className="flex-1"><UserPlus className="mr-1 h-4 w-4" /> Novo cliente</TabsTrigger>
           </TabsList>
@@ -230,6 +293,11 @@ export default function SellerCustomerDialog({ open, onOpenChange: parentOnOpenC
                           <Button size="sm" variant="ghost" onClick={() => setFileOf(c)}>
                             <FileText className="mr-1 h-4 w-4" /> Ver ficha
                           </Button>
+                          {isProspect(c.customerCode) && (
+                            <Button size="sm" variant="outline" disabled={editLoading} onClick={() => void startEdit(c.id)}>
+                              <Pencil className="mr-1 h-4 w-4" /> Editar
+                            </Button>
+                          )}
                         </div>
                       </div>
                     );
@@ -345,15 +413,25 @@ export default function SellerCustomerDialog({ open, onOpenChange: parentOnOpenC
                   <SelectContent>{sellerCodes.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
                 </Select></div>
             )}
+            {editId ? (
+              <div className="flex gap-2">
+                <Button variant="outline" className="flex-1" disabled={updateCustomer.isPending} onClick={() => (editCustomerId ? onOpenChange(false) : stopEdit())}>Cancelar</Button>
+                <Button className="flex-1" onClick={handleSaveEdit} disabled={updateCustomer.isPending || editLoading}>
+                  {updateCustomer.isPending || editLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                  Salvar alterações
+                </Button>
+              </div>
+            ) : (
             <Button className="w-full" onClick={handleCreate} disabled={createCustomer.isPending}>
               {createCustomer.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserPlus className="mr-2 h-4 w-4" />}
               {createOnly ? 'Cadastrar cliente' : 'Cadastrar e selecionar'}
             </Button>
+            )}
           </TabsContent>
         </Tabs>
       </DialogContent>
     </Dialog>
-    <CustomerFileDialog customer={fileOf} storeId={storeId} onClose={() => setFileOf(null)} />
+    <CustomerFileDialog customer={fileOf} storeId={storeId} onClose={() => setFileOf(null)} onEdit={rich ? (c) => void startEdit(c.id) : undefined} />
     </>
   );
 }

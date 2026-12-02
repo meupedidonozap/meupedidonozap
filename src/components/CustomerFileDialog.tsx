@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BadgeCheck, Loader2, MapPin, Navigation, Phone } from 'lucide-react';
+import { BadgeCheck, Loader2, MapPin, Navigation, Pencil, Phone } from 'lucide-react';
+import { isProspect } from '@/lib/customerClassification';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
@@ -26,7 +27,7 @@ function Row({ l, v }: { l: string; v?: ReactNode }) {
   );
 }
 
-export default function CustomerFileDialog({ customer, storeId, onClose }: { customer: CustomerFileData | null; storeId: string; onClose: () => void }) {
+export default function CustomerFileDialog({ customer, storeId, onClose, onEdit }: { customer: CustomerFileData | null; storeId: string; onClose: () => void; /** Editar cadastro: só aparece para PROSPECT. */ onEdit?: (customer: CustomerFileData) => void }) {
   const id = customer?.id || '';
   const { data: c, isLoading: loadingProfile, isError } = useQuery({
     queryKey: ['customer-file', storeId, id],
@@ -79,6 +80,11 @@ export default function CustomerFileDialog({ customer, storeId, onClose }: { cus
       <>
         <section className="space-y-1.5">
           <p className="font-semibold">{code ? `${code} - ` : ''}{c.name}</p>
+          {onEdit && isProspect(c.customer_code) && (
+            <Button variant="outline" size="sm" className="w-full" onClick={() => { onClose(); onEdit({ id: c.id, name: c.name }); }}>
+              <Pencil className="mr-1 h-4 w-4" /> Editar cadastro
+            </Button>
+          )}
           {tax.highlight && (
             <div className="flex items-start gap-2 rounded-md bg-success p-2 text-success-foreground">
               <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0" />
