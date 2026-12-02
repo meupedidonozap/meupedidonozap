@@ -15,7 +15,6 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import CheckinDialog from '@/components/CheckinDialog';
-import AttendanceDashboard from '@/components/AttendanceDashboard';
 import TeamVisitsPanel from '@/components/TeamVisitsPanel';
 import SellerMenu from '@/components/SellerMenu';
 import DicoloreMenu from '@/components/DicoloreMenu';
@@ -71,7 +70,6 @@ export default function SellerPortalPage() {
   const { setStoreId: setCartStore, clearCart, addItem } = useCart();
   const [search, setSearch] = useState('');
   const [salesTab, setSalesTab] = useState('orcamentos');
-  const [checkinOpen, setCheckinOpen] = useState(true);
   const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
 
   const codes = seller.isAdmin ? [] : seller.sellerCodes;
@@ -395,13 +393,10 @@ export default function SellerPortalPage() {
 
         {section === 'atendimento' && seller.isAdmin && <TeamVisitsPanel storeId={store.id} enhanced={store.slug === 'dicolore'} />}
 
-        {section === 'atendimento' && !seller.isAdmin && store.slug === 'dicolore' && !checkinOpen && (
-          <div className="space-y-4"><Button onClick={() => setCheckinOpen(true)}>Fazer check-in</Button><AttendanceDashboard storeId={store.id} scopeCodes={codes} /></div>
-        )}
-        {section === 'atendimento' && !seller.isAdmin && checkinOpen && (
+        {section === 'atendimento' && !seller.isAdmin && (
           <CheckinDialog
             open
-            onOpenChange={(o) => { if (!o) { if (store.slug === 'dicolore') setCheckinOpen(false); else navigate(`/${store.slug}`); } }}
+            onOpenChange={(o) => { if (!o) navigate(`/${store.slug}`); }}
             storeId={store.id}
             storeSlug={store.slug}
             sellerCodes={codes}
