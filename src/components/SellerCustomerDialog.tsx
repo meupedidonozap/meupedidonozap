@@ -398,6 +398,8 @@ export default function SellerCustomerDialog({ open, onOpenChange: parentOnOpenC
               <div className="grid gap-1"><Label className="text-sm">Nº *</Label>
                 <Input value={form.number} onChange={e => setForm(f => ({ ...f, number: e.target.value }))} /></div>
             </div>
+            <div className="grid gap-1"><Label htmlFor="seller-customer-complement" className="text-sm">Complemento</Label>
+              <Input id="seller-customer-complement" value={form.complement} maxLength={100} placeholder="Sala, bloco, apto (opcional)" onChange={e => setForm(f => ({ ...f, complement: e.target.value }))} /></div>
             <div className="grid grid-cols-3 gap-2">
               <div className="grid gap-1"><Label className="text-sm">Bairro *</Label>
                 <Input value={form.neighborhood} onChange={e => setForm(f => ({ ...f, neighborhood: e.target.value }))} /></div>

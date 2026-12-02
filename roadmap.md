@@ -331,3 +331,8 @@
 - [x] Botão "Editar" nos prospects (seleção de cliente, check-in e ficha), com o formulário preenchido
 - [x] Cliente com código do ERP continua somente leitura para o vendedor
 - [ ] Disponibilizar no site — depende de publicação pelo usuário
+
+## DiColore: complemento do endereço no cadastro
+- [x] Campo Complemento (opcional) no cadastro e na edição de prospect
+- [x] Complemento já vem do ERP (cliendcom) e já segue na transmissão do pedido; teste cobre o envio
+- [ ] Disponibilizar no site — depende de publicação pelo usuário

@@ -18,6 +18,13 @@ describe('integração unificada externa', () => {
     expect(dw.vendedor_codigo).toBe('32');
     expect(dw.municipio_codigo_ibge).toBe('4205407');
   });
+  it('complemento do cadastro segue na transmissão e vale para a entrega quando ela não tem o seu', () => {
+    const dw = toDwCliente({ ...prospect, complement: 'SALA 02' });
+    expect(dw.endereco_complemento).toBe('SALA 02');
+    expect(dw.endereco_entrega_complemento).toBe('SALA 02');
+    expect(toDwCliente({ ...prospect, complement: 'SALA 02', endereco_entrega_complemento: 'FUNDOS' }).endereco_entrega_complemento).toBe('FUNDOS');
+    expect(toDwCliente(prospect).endereco_complemento).toBe('');
+  });
   it('não substitui código ERP explícito por prospect ou outro cadastro', () => {
     expect(resolveExternalExportProfile([prospect], { customerCode: '98765', cpfCnpj: prospect.cpf_cnpj })).toBeUndefined();
   });
