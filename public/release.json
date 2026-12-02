@@ -1,1 +1,1 @@
-{"stores":["dicolore"],"release":"2026-12-02-clonar-estoque","message":"Clonar pedido e finalização: itens sem saldo de estoque ficam de fora e o vendedor é avisado antes de gravar."}
+{"stores":["dicolore"],"release":"2026-12-02-pedido-cancelado-erp","message":"Pedido cancelado no ERP deixa de aparecer nas listas de pedidos."}

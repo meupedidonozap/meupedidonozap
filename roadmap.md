@@ -346,3 +346,8 @@
 - [x] Clonar deixa de fora item sem saldo hoje e avisa os códigos
 - [x] Finalização de pedido novo confere o saldo na hora de gravar e remove item zerado
 - [ ] Disponibilizar no site — depende de publicação pelo usuário
+
+## DiColore: pedido cancelado no ERP
+- [x] Pedido transmitido que sumiu da view do ERP é cancelado no MPZ (carência de 30 min, nunca se faturado)
+- [x] Some de Vendas > Pedidos e do histórico do cliente; administrador ainda o vê como Cancelado
+- [ ] Disponibilizar no site — depende de publicação pelo usuário

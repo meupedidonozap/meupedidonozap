@@ -1,0 +1,1 @@
+- An ERP order code the view no longer returns removes the mirrored ERP order and cancels the site order that produced it (never an invoiced one, and only after a grace period since transmission), through one tested rule in sync-titles, so cancelled ERP orders leave seller and customer lists while admins keep the cancelled record.

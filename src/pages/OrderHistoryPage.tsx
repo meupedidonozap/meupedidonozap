@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { hiddenFromCustomer } from '@/lib/erpCancelledOrder';
 import { useParams, Link, useNavigate, Navigate } from 'react-router-dom';
 import { ArrowLeft, ShoppingBag, Loader2, Pencil, AlertCircle, FileDown } from 'lucide-react';
 import { toast } from 'sonner';
@@ -53,6 +54,7 @@ export default function OrderHistoryPage() {
   const erpKeys = new Set(erpOrders.flatMap((e: any) => [noZeros(e.codigo), noZeros(e.codigo_importacao)]));
   const orders = [
     ...localOrders
+      .filter((o: any) => !hiddenFromCustomer(o))
       .filter((o: any) => !erpKeys.has(noZeros(o.order_number)) && !(o.erp_order_code && erpKeys.has(noZeros(o.erp_order_code))))
       .map((o: any) => ({ ...o, _date: o.created_at })),
     ...erpOrders.map((e: any) => ({ ...e, _erp: true, _date: e.data_emissao })),

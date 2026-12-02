@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { unzipSync } from "npm:fflate@0.8.2";
 import { z } from "npm:zod@3.23.8";
+import { ERP_CANCEL_REASON, siteOrdersToCancel } from "./missingOrders.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -122,7 +123,7 @@ Deno.serve(async (req) => {
     const codes = new Set<string>();
     const { data: sent, error: e2 } = await sb.from("orders")
       .select("erp_order_code").eq("store_id", st.id).not("erp_order_code", "is", null)
-      .gte("erp_sent_at", since).order("erp_sent_at", { ascending: false }).limit(500);
+      .neq("status", "cancelado").gte("erp_sent_at", since).order("erp_sent_at", { ascending: false }).limit(500);
     if (e2) return json({ error: e2.message }, 500);
     const finished = new Set<string>();
     const sentCodes = (sent || []).map((r: any) => String(r.erp_order_code || "").trim()).filter((c) => /^\d+$/.test(c));
@@ -155,7 +156,20 @@ Deno.serve(async (req) => {
     if (error) return json({ error: error.message }, 500);
     const keys = (data || []).map((r: { external_key: string }) => r.external_key);
     if (keys.length) await sb.from("erp_order_items").delete().eq("store_id", st.id).in("order_key", keys);
-    return json({ ok: true, marked: keys.length, deleted: keys.length });
+    // O pedido do site que originou esse código também sai das listas: fica cancelado (libera a reserva de estoque).
+    const { data: kept } = await sb.from("erp_orders").select("codigo_importacao").eq("store_id", st.id).in("codigo_importacao", codes);
+    const { data: site, error: e3 } = await sb.from("orders").select("id, erp_order_code, status, erp_sent_at")
+      .eq("store_id", st.id).in("erp_order_code", codes);
+    if (e3) return json({ error: e3.message }, 500);
+    const cancelIds = siteOrdersToCancel(codes, (kept || []).map((r: any) => String(r.codigo_importacao)), site || []);
+    let cancelled = 0;
+    if (cancelIds.length) {
+      const { data: done, error: e4 } = await sb.from("orders").update({ status: "cancelado", erp_error: ERP_CANCEL_REASON })
+        .in("id", cancelIds).neq("status", "cancelado").select("id");
+      if (e4) return json({ error: e4.message }, 500);
+      cancelled = (done || []).length;
+    }
+    return json({ ok: true, marked: keys.length, deleted: keys.length, cancelled });
   }
 
   // Notas canceladas no ERP somem da view; remove do MPZ as notas do período que não vieram mais (vale p/ todos vendedores/televendas).
