@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDicoloreQuery as useQuery, useDicoloreRemoteTerm } from '@/hooks/useDicoloreQuery';
-import { Loader2, Search } from 'lucide-react';
+import { Copy, Loader2, Search } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { formatCurrency } from '@/lib/formatters';
 import { Card, CardContent } from '@/components/ui/card';
@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAllStoreSellers } from '@/hooks/useStoreSellers';
 import { sortErpOrders, sortOrdersByStatus } from '@/lib/erpOrderSort';
+import { Button } from '@/components/ui/button';
+import { useCloneOrder, type CloneStore } from '@/hooks/useCloneOrder';
 
 type Props = {
   storeId: string;
@@ -17,6 +19,8 @@ type Props = {
   onLocalClick?: (id: string) => void;
   /** Vendedor com carteira restrita: só mostra estes códigos no filtro */
   allowedSellerCodes?: string[];
+  /** Quem pode vender recebe o botão Clonar nos detalhes do pedido */
+  cloneStore?: CloneStore | null;
 };
 
 const STATUS: Record<string, { label: string; cls: string }> = {
@@ -48,7 +52,7 @@ function periodStart(p: string): string | undefined {
 const fmtDate = (d?: string | null) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '');
 const clean = (s: string) => s.replace(/[%*(),[\]]/g, '').trim();
 
-export default function ErpOrdersPanel({ storeId, localOrders = [], onLocalClick, allowedSellerCodes }: Props) {
+export default function ErpOrdersPanel({ storeId, localOrders = [], onLocalClick, allowedSellerCodes, cloneStore }: Props) {
   const [search, setSearch] = useState('');
   const [searchTerm, setTerm] = useState('');
   const term = useDicoloreRemoteTerm(searchTerm);
@@ -210,12 +214,13 @@ export default function ErpOrdersPanel({ storeId, localOrders = [], onLocalClick
         );
       })}
 
-      <OrderDetail order={open} onClose={() => setOpen(null)} />
+      <OrderDetail order={open} onClose={() => setOpen(null)} cloneStore={cloneStore} />
     </div>
   );
 }
 
-function OrderDetail({ order, onClose }: { order: any | null; onClose: () => void }) {
+function OrderDetail({ order, onClose, cloneStore }: { order: any | null; onClose: () => void; cloneStore?: CloneStore | null }) {
+  const { clone, busy } = useCloneOrder(cloneStore);
   const { data: items = [], isLoading } = useQuery({
     queryKey: ['erp-order-items', order?.store_id, order?.external_key],
     enabled: !!order,
@@ -243,6 +248,14 @@ function OrderDetail({ order, onClose }: { order: any | null; onClose: () => voi
               <p><b>Total:</b> {formatCurrency(Number(order.valor_total))}</p>
               {Number(order.valor_faturado) > 0 && <p><b>Faturado:</b> {formatCurrency(Number(order.valor_faturado))}</p>}
             </div>
+            {cloneStore && order.status !== 'C' && (
+              <div className="flex justify-end">
+                <Button size="sm" variant="outline" disabled={busy || isLoading}
+                  onClick={() => clone({ customerCode: order.cliente_codigo, erpOrder: order, erpItems: items }, onClose)}>
+                  {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Copy className="mr-1 h-4 w-4" />} Clonar
+                </Button>
+              </div>
+            )}
             {order.observacao && <p className="rounded bg-muted p-2 text-xs">{order.observacao}</p>}
             {isLoading ? <Loader2 className="mx-auto h-5 w-5 animate-spin" /> : items.length === 0 ? (
               <p className="py-4 text-center text-sm text-muted-foreground">Itens ainda não sincronizados.</p>

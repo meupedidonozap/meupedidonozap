@@ -340,7 +340,7 @@ export default function SellerPortalPage() {
                 <TabsContent value="pedidos" className="space-y-2">
                   {store.slug === 'dicolore' ? (
                     <>
-                      <ErpOrdersPanel storeId={store.id} allowedSellerCodes={codes} localOrders={allOrders.filter((o: any) => !['orcamento', 'cancelado'].includes(o.status))} onLocalClick={setPendingOrderId} />
+                      <ErpOrdersPanel storeId={store.id} allowedSellerCodes={codes} cloneStore={seller.canSell ? store : null} localOrders={allOrders.filter((o: any) => !['orcamento', 'cancelado'].includes(o.status))} onLocalClick={setPendingOrderId} />
                       <SellerPendingOrderDialog orderId={pendingOrderId} store={store} onClose={() => setPendingOrderId(null)} />
                       <ReleasePaymentDialog order={paymentOrder} store={store} viewer={{ isAdmin: seller.isAdmin, isTelevendas: seller.isTelevendas, name: seller.sellerName, erpCode: seller.erpCode }} onClose={() => setPaymentOrder(null)} onReleased={() => qc.invalidateQueries({ queryKey: ['seller-orders'] })} />
                     </>

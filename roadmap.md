@@ -336,3 +336,8 @@
 - [x] Campo Complemento (opcional) no cadastro e na edição de prospect
 - [x] Complemento já vem do ERP (cliendcom) e já segue na transmissão do pedido; teste cobre o envio
 - [ ] Disponibilizar no site — depende de publicação pelo usuário
+
+## DiColore: clonar pedido
+- [x] Botão Clonar nos detalhes do pedido em Vendas > Pedidos (pedidos do ERP e pendentes)
+- [x] Cliente e itens vão para o carrinho como pedido novo, com preço atual da tabela do cliente
+- [ ] Disponibilizar no site — depende de publicação pelo usuário

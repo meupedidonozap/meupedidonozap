@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Pencil, Send, Lock, Save, UserRound } from 'lucide-react';
+import { Copy, Loader2, Pencil, Send, Lock, Save, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { mapOrder } from '@/hooks/useOrders';
@@ -23,6 +23,7 @@ import type { Order } from '@/types';
 import ReleasePaymentDialog from '@/components/ReleasePaymentDialog';
 import { getStoreRules, releasePaymentRequired } from '@/lib/storeRules';
 import { requestReleaseWhatsApp } from '@/lib/releaseWhatsApp';
+import { useCloneOrder } from '@/hooks/useCloneOrder';
 
 type Props = { orderId: string | null; store: any; onClose: () => void };
 
@@ -35,6 +36,8 @@ export default function SellerPendingOrderDialog({ orderId, store, onClose }: Pr
   const [obs, setObs] = useState('');
   const [busy, setBusy] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const cloner = useCloneOrder(store?.slug === 'dicolore' && seller.canSell ? store : null);
+  const canClone = store?.slug === 'dicolore' && seller.canSell;
 
   const { data: order, isLoading, refetch } = useQuery({
     queryKey: ['seller-order-detail', orderId],
@@ -170,6 +173,14 @@ export default function SellerPendingOrderDialog({ orderId, store, onClose }: Pr
                 <p className="text-sm font-semibold">Observação</p>
                 <Textarea value={obs} onChange={(e) => setObs(e.target.value)} disabled={!editable || busy} rows={3} placeholder="Observação do pedido" />
               </div>
+              {canClone && (
+                <div className="flex justify-end">
+                  <Button size="sm" variant="outline" disabled={busy || cloner.busy}
+                    onClick={() => cloner.clone({ customerCode: (order.customer as any)?.customerCode, cpfCnpj: (order.customer as any)?.cpfCnpj, orderItems: order.items as any[] }, onClose)}>
+                    {cloner.busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Copy className="mr-1 h-4 w-4" />} Clonar
+                  </Button>
+                </div>
+              )}
               {editable ? (
                 <div className="grid gap-2 sm:flex sm:justify-end">
                   <Button variant="outline" disabled={busy} onClick={saveObs}><Save className="mr-1 h-4 w-4" /> Salvar observação</Button>
