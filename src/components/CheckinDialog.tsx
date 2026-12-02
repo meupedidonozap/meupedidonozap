@@ -22,7 +22,7 @@ import { haversineMeters, getCurrentPosition, GeoError, type Coords, type GeoErr
 import {
   useCheckIn, useCheckOut, useCustomerVisits, geocodeAddress, saveCustomerGeo,
   DEFAULT_VISIT_REASONS, formatDuration, type CustomerVisit,
-  OUT_OF_RANGE_REASONS, logGeoChange, reverseGeocode,
+  OUT_OF_RANGE_REASONS, logGeoChange, reverseGeocode, fetchMyOpenVisit, type OpenVisitToFinish,
 } from '@/hooks/useCustomerVisits';
 import { isUnattendedCustomer } from '@/lib/visitStatus';
 import { checkinDecision, checkinDistance } from '@/lib/checkinPolicy';
@@ -142,6 +142,7 @@ export default function CheckinDialog({
   const [farPoint, setFarPoint] = useState<{ customer: CustomerRow; my: { lat: number; lng: number }; dist: number } | null>(null);
   const [farSaving, setFarSaving] = useState(false);
   const [blocked, setBlocked] = useState<{ customer: CustomerRow; dist: number } | null>(null);
+  const [openElsewhere, setOpenElsewhere] = useState<OpenVisitToFinish | null>(null);
   const [geoBatch, setGeoBatch] = useState<{ done: number; total: number; ok: number } | null>(null);
 
   const { data: customers = [], isLoading } = useWalletCustomers(storeId, sellerCodes, enhanced);
@@ -256,6 +257,11 @@ export default function CheckinDialog({
       return null;
     });
     try {
+      if (pointPolicy.singleOpenVisit) {
+        // Um check-in por vez: com outro aberto, pergunta se deseja finalizá-lo e não registra o novo.
+        const openVisit = await fetchMyOpenVisit(storeId);
+        if (openVisit) { setOpenElsewhere(openVisit); return; }
+      }
       let geo = c.geo_lat != null && c.geo_lng != null
         ? { lat: Number(c.geo_lat), lng: Number(c.geo_lng) }
         : pointPolicy.fixesPoint ? null : await geocodeAddress(fullAddress(c));
@@ -800,6 +806,9 @@ export default function CheckinDialog({
         onCancelOutOfRange={() => setFarPoint(null)}
         blocked={blocked ? { name: blocked.customer.name, distance: blocked.dist } : null}
         onCloseBlocked={() => setBlocked(null)}
+        openVisit={openElsewhere ? { name: openElsewhere.customerName, since: openElsewhere.visit.checked_in_at } : null}
+        onCloseOpenVisit={() => setOpenElsewhere(null)}
+        onFinishOpenVisit={() => { if (openElsewhere) openCheckout(openElsewhere.visit); setOpenElsewhere(null); }}
       />
 
       {/* Check-in fora do raio */}

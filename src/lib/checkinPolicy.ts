@@ -3,7 +3,8 @@ import { haversineMeters } from './geo';
 type Point = { lat: number; lng: number };
 
 export function checkinPolicy(slug: string, radius = 300, blockOutOfRange = false) {
-  return { fixesPoint: slug === 'dicolore', radius, blocksOutOfRange: blockOutOfRange === true };
+  // DiColore: um vendedor só tem um check-in aberto por vez; outras lojas mantêm o comportamento anterior.
+  return { fixesPoint: slug === 'dicolore', radius, blocksOutOfRange: blockOutOfRange === true, singleOpenVisit: slug === 'dicolore' };
 }
 
 export function checkinDistance(point: Point, reference: Point | null) {

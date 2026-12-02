@@ -547,6 +547,13 @@
       "when": 1796155002524,
       "tag": "0077_dicolore_televendas_operator_policy_initplan",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796227537557,
+      "tag": "0078_dicolore_single_open_visit",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { checkinPolicy } from '@/lib/checkinPolicy';
+import { openVisitToFinish } from '@/lib/visitStatus';
 
 export function useCheckinPolicy(storeId: string) {
   return useQuery({
@@ -77,6 +78,23 @@ export function useCustomerVisits(storeId: string | undefined, opts?: { onlyMine
     },
     enabled: !!storeId && opts?.enabled !== false,
   });
+}
+
+export interface OpenVisitToFinish { visit: CustomerVisit; customerName: string }
+
+/** Check-in do próprio usuário ainda sem checkout nesta loja, lido na hora do toque. */
+export async function fetchMyOpenVisit(storeId: string): Promise<OpenVisitToFinish | null> {
+  const { data: { user }, error: authErr } = await supabase.auth.getUser();
+  if (authErr || !user) throw new Error('Sessão expirada. Faça login novamente.');
+  const { data, error } = await supabase.from('customer_visits').select('*')
+    .eq('store_id', storeId).eq('seller_user_id', user.id).is('checked_out_at', null)
+    .order('checked_in_at').limit(50);
+  if (error) throw error;
+  const visit = openVisitToFinish((data ?? []) as CustomerVisit[]);
+  if (!visit) return null;
+  const { data: customer } = await supabase.from('customer_profiles').select('name')
+    .eq('store_id', storeId).eq('id', visit.customer_profile_id).maybeSingle();
+  return { visit, customerName: customer?.name || 'outro cliente' };
 }
 
 export function useCheckIn() {

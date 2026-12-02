@@ -20,11 +20,16 @@ interface Props {
   /** Loja com bloqueio ligado: o check-in fora do raio não é registrado. */
   blocked: { name: string; distance: number } | null;
   onCloseBlocked: () => void;
+  /** O vendedor já tem um check-in aberto: "Sim" abre o encerramento dele, "Não" só fecha o aviso. */
+  openVisit?: { name: string; since: string } | null;
+  onFinishOpenVisit?: () => void;
+  onCloseOpenVisit?: () => void;
 }
 
 export default function CheckinGuardDialogs({
   firstPoint, saving, onConfirmFirstPoint, onCancelFirstPoint,
   outOfRange, outOfRangeSaving, radius, onConfirmOutOfRange, onCancelOutOfRange, blocked, onCloseBlocked,
+  openVisit, onFinishOpenVisit, onCloseOpenVisit,
 }: Props) {
   return (
     <>
@@ -101,6 +106,29 @@ export default function CheckinGuardDialogs({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogAction onClick={onCloseBlocked}>Entendi</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!openVisit} onOpenChange={(o) => { if (!o) onCloseOpenVisit?.(); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Você tem um check-in aberto</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2 text-sm text-muted-foreground">
+                {openVisit && (
+                  <p className="rounded-md border bg-muted/40 p-3 text-foreground">
+                    <b>{openVisit.name}</b><br />
+                    Entrada em {new Date(openVisit.since).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                  </p>
+                )}
+                <p>Não é possível fazer dois check-ins ao mesmo tempo. Deseja finalizar o check-in aberto?</p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Não</AlertDialogCancel>
+            <AlertDialogAction onClick={() => onFinishOpenVisit?.()}>Sim</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

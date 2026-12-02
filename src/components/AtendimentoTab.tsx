@@ -9,7 +9,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDateTime } from '@/lib/formatters';
 import { haversineMeters, getCurrentPosition, loadGoogleMaps, onGoogleMapsAuthFailure } from '@/lib/geo';
-import { useCheckIn, useCheckOut, useCustomerVisits, geocodeAddress, saveCustomerGeo, formatDuration, DEFAULT_VISIT_REASONS, OUT_OF_RANGE_REASONS, reverseGeocode, logGeoChange, useGeoChanges, type CustomerVisit, type GeoChange } from '@/hooks/useCustomerVisits';
+import { useCheckIn, useCheckOut, useCustomerVisits, geocodeAddress, saveCustomerGeo, formatDuration, DEFAULT_VISIT_REASONS, OUT_OF_RANGE_REASONS, reverseGeocode, logGeoChange, useGeoChanges, fetchMyOpenVisit, type OpenVisitToFinish, type CustomerVisit, type GeoChange } from '@/hooks/useCustomerVisits';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
@@ -208,6 +208,7 @@ function AtendimentoMain({ storeId, sellerCodes, isAdmin, visitReasons = DEFAULT
   const [farPoint, setFarPoint] = useState<{ customer: CustomerRow; my: { lat: number; lng: number }; dist: number } | null>(null);
   const [farSaving, setFarSaving] = useState(false);
   const [blocked, setBlocked] = useState<{ customer: CustomerRow; dist: number } | null>(null);
+  const [openElsewhere, setOpenElsewhere] = useState<OpenVisitToFinish | null>(null);
   const [oorReason, setOorReason] = useState('');
   const [oorNotes, setOorNotes] = useState('');
   const [oorUpdateGeo, setOorUpdateGeo] = useState(true);
@@ -374,6 +375,16 @@ function AtendimentoMain({ storeId, sellerCodes, isAdmin, visitReasons = DEFAULT
     if (!pointPolicy) { toast.error('Aguarde carregar as configurações da loja.'); return; }
     // Start fresh GPS on the click, before any other asynchronous request.
     const position = pointPolicy.fixesPoint ? acquireLocation() : null;
+    if (pointPolicy.singleOpenVisit) {
+      // Um check-in por vez: com outro aberto, pergunta se deseja finalizá-lo e não registra o novo.
+      try {
+        const openVisit = await fetchMyOpenVisit(storeId);
+        if (openVisit) { setOpenElsewhere(openVisit); return; }
+      } catch (e: any) {
+        toast.error(e.message || 'Não foi possível conferir seus check-ins abertos.');
+        return;
+      }
+    }
     const geo = pointPolicy.fixesPoint
       ? c.geo_lat != null && c.geo_lng != null ? { lat: Number(c.geo_lat), lng: Number(c.geo_lng) } : null
       : await ensureCustomerGeo(c);
@@ -815,6 +826,9 @@ function AtendimentoMain({ storeId, sellerCodes, isAdmin, visitReasons = DEFAULT
         onCancelOutOfRange={() => setFarPoint(null)}
         blocked={blocked ? { name: blocked.customer.name, distance: blocked.dist } : null}
         onCloseBlocked={() => setBlocked(null)}
+        openVisit={openElsewhere ? { name: openElsewhere.customerName, since: openElsewhere.visit.checked_in_at } : null}
+        onCloseOpenVisit={() => setOpenElsewhere(null)}
+        onFinishOpenVisit={() => { if (openElsewhere) handleCheckOut(openElsewhere.visit); setOpenElsewhere(null); }}
       />
 
       <Dialog open={!!outOfRange} onOpenChange={(o) => !o && setOutOfRange(null)}>

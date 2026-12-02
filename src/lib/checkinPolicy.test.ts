@@ -9,6 +9,10 @@ describe('check-in DiColore', () => {
     expect(checkinPolicy('jewos').fixesPoint).toBe(false);
     expect(checkinPolicy('senses').fixesPoint).toBe(false);
   });
+  it('só a DiColore impede dois check-ins abertos do mesmo vendedor', () => {
+    expect(checkinPolicy('dicolore').singleOpenVisit).toBe(true);
+    expect(checkinPolicy('jewos').singleOpenVisit).toBe(false);
+  });
   it('a volta ao último ponto tem distância zero', () => {
     expect(checkinDistance(saved, saved)).toBe(0);
   });

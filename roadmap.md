@@ -316,6 +316,11 @@
 - [x] "Novo cliente" na tela de check-in, com a pergunta de check-in logo após cadastrar
 - [ ] Conferir em aparelho real com login de vendedor — depende de teste após publicar
 
+## DiColore: um check-in aberto por vendedor
+- [x] Aviso "Deseja finalizar?" ao tentar novo check-in com outro aberto; Sim abre o encerramento, Não fecha; 16 testes passaram, build OK
+- [x] Bloqueio também no servidor (regra ativa no banco)
+- [ ] Conferir no aparelho com login de vendedor e publicar — depende do usuário
+
 ## Atendimentos por período e Prospects DiColore
 - [x] Períodos hoje, ontem, semana passada, mês passado e intervalo personalizado
 - [x] Separar Clientes e Prospects no check-in e na seleção do catálogo
