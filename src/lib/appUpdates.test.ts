@@ -8,7 +8,7 @@ class Worker extends EventTarget {
 }
 
 beforeEach(() => { vi.resetModules(); });
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('app updates', () => {
   it('a DiColore release targets only DiColore screens', async () => {
@@ -20,10 +20,11 @@ describe('app updates', () => {
       expect(requiresAppUpdate({ version: 'new', stores: ['dicolore'] }, `/${slug}`, 'old')).toBe(false);
     }
   });
-  it('the current release blocks no store, so nobody stays locked on the notice', async () => {
+  it('the current release targets DiColore without interrupting other stores', async () => {
     const { requiresAppUpdate } = await import('./appUpdates');
-    expect(release.stores).toEqual([]);
-    for (const slug of ['dicolore', 'jewosnewborn', 'senses', 'limpa-telhas-brusque']) {
+    expect(release.stores).toEqual(['dicolore']);
+    expect(requiresAppUpdate({ version: 'new', stores: release.stores }, '/dicolore', 'old')).toBe(true);
+    for (const slug of ['jewosnewborn', 'senses', 'limpa-telhas-brusque']) {
       expect(requiresAppUpdate({ version: 'new', stores: release.stores }, `/${slug}`, 'old')).toBe(false);
     }
   });
@@ -108,7 +109,7 @@ describe('app updates', () => {
       { active: { scriptURL: 'https://example.test/push-sw.js' }, update: messagingUpdate },
       { active: { scriptURL: 'https://example.test/sw.js' }, update },
     ] } });
-    vi.stubGlobal('window', { location: { reload } });
+    vi.stubGlobal('window', { location: { reload, origin: 'https://example.test' } });
     const { refreshApplication } = await import('./appUpdates');
     await refreshApplication();
     expect(update).toHaveBeenCalledOnce();
@@ -128,7 +129,7 @@ describe('app updates', () => {
     vi.stubGlobal('navigator', { onLine: true, serviceWorker: { getRegistrations: async () => [
       { active: { scriptURL: 'https://example.test/sw.js' }, installing: new Worker(), update: async () => undefined, unregister },
     ] } });
-    vi.stubGlobal('window', { location: { reload } });
+    vi.stubGlobal('window', { location: { reload, origin: 'https://example.test' } });
     const { refreshApplication, UPDATE_WAIT_MS } = await import('./appUpdates');
     const done = refreshApplication();
     await vi.advanceTimersByTimeAsync(UPDATE_WAIT_MS);
@@ -147,6 +148,49 @@ describe('app updates', () => {
     expect(releaseNoteFor(note, '/dicolore', note.id)).toBeNull();
     expect(releaseNoteFor(note, '/jewosnewborn', null)).toBeNull();
     expect(parseAppRelease({ version: 'new', stores: ['dicolore'], message: note.message })?.message).toBe(note.message);
+  });
+
+  it.each(['enumeration rejects', 'enumeration hangs', 'update rejects', 'update hangs', 'cache rejects', 'cache hangs', 'redundant worker'])('still reloads when %s', async failure => {
+    vi.useFakeTimers();
+    const reload = vi.fn();
+    const pending = () => new Promise<never>(() => {});
+    const worker = new Worker();
+    if (failure === 'redundant worker') worker.state = 'redundant';
+    const update = failure === 'update rejects' ? vi.fn().mockRejectedValue(new Error('update failed'))
+      : failure === 'update hangs' ? pending : vi.fn().mockResolvedValue(undefined);
+    const getRegistrations = failure === 'enumeration rejects' ? vi.fn().mockRejectedValue(new Error('unavailable'))
+      : failure === 'enumeration hangs' ? pending : async () => [{ active: { scriptURL: worker.scriptURL }, installing: failure === 'redundant worker' ? worker : null, update }];
+    const keys = failure === 'cache rejects' ? vi.fn().mockRejectedValue(new Error('cache unavailable'))
+      : failure === 'cache hangs' ? pending : async () => [];
+    localStorage.setItem('cart_dicolore', 'saved-cart');
+    localStorage.setItem('sb-test-auth-token', 'test-session');
+    sessionStorage.setItem('saved-checkout', 'saved-checkout');
+    vi.stubGlobal('navigator', { onLine: true, serviceWorker: { getRegistrations } });
+    vi.stubGlobal('caches', { keys, delete: vi.fn() });
+    vi.stubGlobal('window', { location: { reload, origin: 'https://example.test' } });
+    const { refreshApplication, UPDATE_WAIT_MS } = await import('./appUpdates');
+    const done = refreshApplication();
+    await vi.advanceTimersByTimeAsync(UPDATE_WAIT_MS);
+    await done;
+    expect(reload).toHaveBeenCalledOnce();
+    expect(localStorage.getItem('cart_dicolore')).toBe('saved-cart');
+    expect(localStorage.getItem('sb-test-auth-token')).toBe('test-session');
+    expect(sessionStorage.getItem('saved-checkout')).toBe('saved-checkout');
+  });
+
+  it('keeps messaging precaches and other application scopes untouched', async () => {
+    const appCache = 'workbox-precache-v2-https://example.test/';
+    const messagingCache = 'workbox-precache-v2-https://example.test/firebase-cloud-messaging-push-scope';
+    const otherCache = 'workbox-precache-v2-https://example.test/other-app/';
+    const remove = vi.fn().mockResolvedValue(true);
+    const reload = vi.fn();
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal('window', { location: { reload, origin: 'https://example.test' } });
+    vi.stubGlobal('caches', { keys: async () => [appCache, messagingCache, otherCache, 'images'], delete: remove });
+    const { refreshApplication } = await import('./appUpdates');
+    await refreshApplication();
+    expect(remove).toHaveBeenCalledExactlyOnceWith(appCache);
+    expect(reload).toHaveBeenCalledOnce();
   });
 
   it('does not reload offline', async () => {

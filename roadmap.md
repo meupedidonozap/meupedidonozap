@@ -1,5 +1,11 @@
 # Roadmap
 
+## Atualização segura no App e na web
+- [x] Recarregar mesmo quando a consulta ou atualização do worker falha ou fica sem resposta
+- [x] Preservar login, carrinho e caches de notificações; aviso exclusivo DiColore
+- [x] 31 testes passaram; botão verificado com sessão autorizada e falha simulada, catálogo reaberto sem erro e login/carrinho preservados
+- [ ] Disponibilizar no site e confirmar no APK físico — depende de publicação e aparelho do usuário
+
 ## Check-in fora do raio DiColore: liberar ou bloquear
 - [x] Opção na loja: bloquear ou liberar check-in fora do raio (padrão liberar)
 - [x] Liberado: avisa, registra no log de alterações de localização e atualiza o ponto do cliente

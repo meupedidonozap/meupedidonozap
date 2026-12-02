@@ -87,13 +87,15 @@ export function canSkipUpdate(input: { targetVersion: string; attemptedVersion: 
 async function dropAppShellCache() {
   try {
     if (typeof caches === 'undefined') return;
+    const scope = `${window.location.origin}/`;
     const names = await caches.keys();
-    await Promise.allSettled(names.filter(name => /(^|-)precache-v\d+-/.test(name) || name === 'html-nav').map(name => caches.delete(name)));
+    await Promise.allSettled(names.filter(name =>
+      (/(^|-)precache-v\d+-/.test(name) && name.endsWith(scope)) || name === 'html-nav'
+    ).map(name => caches.delete(name)));
   } catch { /* reload anyway */ }
 }
 
-export async function refreshApplication() {
-  if (!navigator.onLine) throw new Error('Conecte-se à internet para atualizar.');
+async function prepareAppWorker() {
   if ('serviceWorker' in navigator) {
     const registrations = await navigator.serviceWorker.getRegistrations();
     const registration = registrations.find(reg =>
@@ -122,10 +124,21 @@ export async function refreshApplication() {
       } catch { /* slow or failed replacement worker: the reload below still goes to the network */ }
     }
   }
-  // Always drop the app-shell precache so the reload fetches the new version from the
-  // network even when the old worker is still in control; the worker registration (and
-  // its push subscription), storage, cart and session stay.
-  await dropAppShellCache();
-  // Do not clear storage, query persistence, carts, auth or messaging workers.
-  window.location.reload();
+}
+
+export async function refreshApplication() {
+  if (!navigator.onLine) throw new Error('Conecte-se à internet para atualizar.');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    // Enumeration, update and Cache Storage can all reject or hang in a WebView.
+    // None of them may prevent the user's requested reload.
+    await Promise.race([
+      Promise.allSettled([prepareAppWorker(), dropAppShellCache()]),
+      new Promise<void>(resolve => { timer = setTimeout(resolve, UPDATE_WAIT_MS); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    // Never clear auth/cart storage or unregister app/messaging workers.
+    window.location.reload();
+  }
 }
