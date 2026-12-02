@@ -1,1 +1,1 @@
-{"stores":["dicolore"],"release":"2026-12-02-clonar-pedido","message":"Vendas > Pedidos: novo botão Clonar nos detalhes do pedido, que leva cliente e itens para o carrinho como um pedido novo."}
+{"stores":["dicolore"],"release":"2026-12-02-clonar-estoque","message":"Clonar pedido e finalização: itens sem saldo de estoque ficam de fora e o vendedor é avisado antes de gravar."}

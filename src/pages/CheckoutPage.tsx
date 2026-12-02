@@ -38,7 +38,8 @@ import { useCart } from '@/contexts/CartContext';
 import { computeGroupDiscounts } from '@/lib/groupDiscounts';
 import { customerDiscountsBlocked } from '@/lib/customerDiscountPolicy';
 import { reportOrderPriceIssues } from '@/lib/orderPriceIssues';
-import { useProducts } from '@/hooks/useProducts';
+import { useProducts, mapProduct } from '@/hooks/useProducts';
+import { outOfStockCartItems } from '@/lib/stockCheck';
 import { wouldExceedMaterialApoio, MATERIAL_APOIO_MSG } from '@/lib/materialApoio';
 import { expandKitItems } from '@/lib/kitExpansion';
 import { useStoreKitMap } from '@/hooks/useProductKits';
@@ -121,13 +122,15 @@ export default function CheckoutPage() {
   // com o padrão da loja como único fallback (mesma regra da vitrine).
   const activePriceTable: PriceTable = resolveStorePriceTable(store?.slug, customerProfile?.priceTable);
   const noDiscount = customerDiscountsBlocked(store?.slug, customerProfile);
+  const stockCheckOn = store?.slug === 'dicolore' && (store?.settings as any)?.useStockIntegration === true && !editingQuote;
   useEffect(() => {
     if (store?.slug === 'dicolore' && (profileLoading || seller.accessError)) return;
     setDiscountsBlocked(noDiscount); setCustomerPriceTable(activePriceTable);
   }, [noDiscount, activePriceTable, setDiscountsBlocked, setCustomerPriceTable, store?.slug, profileLoading, seller.accessError]);
   useEffect(() => {
-    if (store?.slug === 'dicolore' && !profileLoading && !seller.accessError && allProductsCk.length) revalidatePrices(allProductsCk);
-  }, [store?.slug, allProductsCk, revalidatePrices, profileLoading, seller.accessError]);
+    // Pedido em edição pode já ter reservado o próprio saldo: só o pedido novo confere estoque aqui.
+    if (store?.slug === 'dicolore' && !profileLoading && !seller.accessError && allProductsCk.length) revalidatePrices(allProductsCk, stockCheckOn);
+  }, [store?.slug, allProductsCk, revalidatePrices, profileLoading, seller.accessError, stockCheckOn]);
   const { data: kitMap = {} } = useStoreKitMap(store?.id, activePriceTable);
   const { data: recipientsRpc = [], isLoading: recipientsLoading, isError: recipientsError } = useOrderRecipients(store?.id, customerProfile?.sellerCode);
   // If customer has a linked seller, restrict the dropdown to that seller + any televendas linked to them.
@@ -682,6 +685,30 @@ export default function CheckoutPage() {
     if (minOrder > 0 && effectiveTotal < minOrder) {
       toast.error(`Pedido mínimo de ${formatCurrency(minOrder)}. Faltam ${formatCurrency(minOrder - effectiveTotal)} em produtos (já considerando descontos).`);
       return;
+    }
+    // Saldo conferido na hora de gravar: o estoque pode ter zerado com o carrinho aberto.
+    if (stockCheckOn && isOnline()) {
+      try {
+        const ids = [...new Set(cart.items.map(i => i.productId).filter(Boolean))];
+        const fresh: any[] = [];
+        for (let i = 0; i < ids.length; i += 150) {
+          const { data, error } = await supabase.from('products').select('*, product_variants(*)').eq('store_id', store.id).in('id', ids.slice(i, i + 150));
+          if (error) throw error;
+          fresh.push(...(data || []));
+        }
+        const out = outOfStockCartItems(cart.items, fresh.map(mapProduct), true);
+        if (out.length) {
+          out.forEach(i => removeItem(i.productId, i.variantId));
+          const shown = out.slice(0, 8).map(i => i.code || i.name).join(', ');
+          toast.error(`${out.length === 1 ? 'Este item ficou' : 'Estes itens ficaram'} sem estoque e ${out.length === 1 ? 'foi removido' : 'foram removidos'} do pedido: ${shown}${out.length > 8 ? '…' : ''}. Confira o pedido e finalize novamente.`, { duration: 12000 });
+          opts.releaseWa?.win?.close();
+          return;
+        }
+      } catch {
+        toast.error('Não foi possível conferir o estoque agora. Tente novamente.');
+        opts.releaseWa?.win?.close();
+        return;
+      }
     }
     // Abre a aba do WhatsApp já no gesto do usuário para não ser bloqueada
     // pelo navegador (a URL é definida depois que o pedido é gravado).

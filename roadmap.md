@@ -341,3 +341,8 @@
 - [x] Botão Clonar nos detalhes do pedido em Vendas > Pedidos (pedidos do ERP e pendentes)
 - [x] Cliente e itens vão para o carrinho como pedido novo, com preço atual da tabela do cliente
 - [ ] Disponibilizar no site — depende de publicação pelo usuário
+
+## DiColore: estoque no clone e na finalização
+- [x] Clonar deixa de fora item sem saldo hoje e avisa os códigos
+- [x] Finalização de pedido novo confere o saldo na hora de gravar e remove item zerado
+- [ ] Disponibilizar no site — depende de publicação pelo usuário

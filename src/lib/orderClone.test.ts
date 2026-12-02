@@ -31,6 +31,16 @@ describe('clonar pedido', () => {
   });
 
   it('ignora linhas sem quantidade', () => {
-    expect(buildCloneItems([{ code: 'A1', quantity: 0 }], [product()], 4)).toEqual({ items: [], skipped: [] });
+    expect(buildCloneItems([{ code: 'A1', quantity: 0 }], [product()], 4)).toEqual({ items: [], skipped: [], outOfStock: [] });
+  });
+
+  it('com controle de estoque, produto sem saldo hoje fica de fora e é avisado à parte', () => {
+    const lines = [{ code: 'A1', quantity: 3 }, { code: 'B2', quantity: 1 }];
+    const products = [product(), product({ id: 'p2', code: 'B2', stock: 0 })];
+    const on = buildCloneItems(lines, products, 4, true);
+    expect(on.items.map(i => i.code)).toEqual(['A1']);
+    expect(on.outOfStock).toEqual(['B2']);
+    expect(on.skipped).toEqual([]);
+    expect(buildCloneItems(lines, products, 4, false).items.map(i => i.code)).toEqual(['A1', 'B2']);
   });
 });

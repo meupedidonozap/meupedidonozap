@@ -92,8 +92,14 @@ export function useCloneOrder(store?: CloneStore | null) {
       }
       if (!lines.length) throw new Error('Os itens deste pedido ainda não foram sincronizados. Tente novamente mais tarde.');
 
-      const { items, skipped } = buildCloneItems(lines, products, table);
-      if (!items.length) throw new Error('Nenhum item deste pedido está disponível hoje para este cliente.');
+      // Saldo lido agora: os produtos acima acabaram de vir do banco.
+      const { data: storeRow, error: storeError } = await supabase.from('stores').select('settings').eq('id', store.id).single();
+      if (storeError) throw storeError;
+      const stockEnabled = (storeRow?.settings as any)?.useStockIntegration === true;
+      const { items, skipped, outOfStock } = buildCloneItems(lines, products, table, stockEnabled);
+      if (!items.length) throw new Error(outOfStock.length && !skipped.length
+        ? 'Todos os itens deste pedido estão sem estoque hoje.'
+        : 'Nenhum item deste pedido está disponível hoje para este cliente.');
       if (cart.storeId === store.id && cart.items.length > 0
         && !window.confirm('O carrinho atual será substituído pelos itens do pedido clonado. Continuar?')) return;
 
@@ -107,6 +113,10 @@ export function useCloneOrder(store?: CloneStore | null) {
       if (skipped.length) {
         const shown = skipped.slice(0, 8).join(', ');
         toast.warning(`${skipped.length} ${skipped.length === 1 ? 'item ficou' : 'itens ficaram'} de fora (inativo ou sem preço na tabela do cliente): ${shown}${skipped.length > 8 ? '…' : ''}`, { duration: 10000 });
+      }
+      if (outOfStock.length) {
+        const shown = outOfStock.slice(0, 8).join(', ');
+        toast.warning(`${outOfStock.length} ${outOfStock.length === 1 ? 'item ficou' : 'itens ficaram'} de fora por falta de estoque: ${shown}${outOfStock.length > 8 ? '…' : ''}`, { duration: 10000 });
       }
       onDone?.();
       navigate(`/${store.slug}`);
