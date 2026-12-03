@@ -79,7 +79,7 @@ export default function SellerPortalPage() {
     enabled: !!store?.id && seller.canSell && (store?.slug !== 'dicolore' || section === 'vendas'),
     queryFn: async () => {
       if (!store) throw new Error('Loja não encontrada');
-      let q = supabase.from('orders').select('id, order_number, customer, total, status, created_at, origem, erp_order_code, stock_log')
+      let q = supabase.from('orders').select('id, order_number, customer, total, status, created_at, origem, erp_order_code, items_diff')
         .eq('store_id', store.id).order('created_at', { ascending: false }).range(0, 4999);
       if (codes.length) q = q.in('customer->>sellerCode', codes);
       const { data, error } = await q;
@@ -233,7 +233,7 @@ export default function SellerPortalPage() {
               <p className="text-muted-foreground">{[c.city, c.uf].filter(Boolean).join(' - ')}</p>
               <p className="text-muted-foreground">Cód: {o._offline ? 'AGUARDANDO REDE' : quote ? 'ORÇAMENTO' : `#${o.order_number}`}{c.customerCode ? ` • Cliente ${c.customerCode}` : ''}</p>
               <p className="text-muted-foreground">{new Date(o.created_at).toLocaleDateString('pt-BR')}</p>
-              <StockLogLink log={o.stock_log} label={quote ? '' : `#${o.order_number}`} />
+              <StockLogLink diff={o.items_diff} label={quote ? '' : `#${o.order_number}`} />
             </div>
             <div className="flex shrink-0 flex-col items-end gap-2">
               {o._offline

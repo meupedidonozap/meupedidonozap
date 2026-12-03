@@ -575,6 +575,13 @@
       "when": 1796315948093,
       "tag": "0081_orders_stock_log",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1796318286097,
+      "tag": "0082_orders_items_diff",
+      "breakpoints": true
     }
   ]
 }

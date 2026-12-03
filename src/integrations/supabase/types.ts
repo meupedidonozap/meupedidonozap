@@ -1698,9 +1698,11 @@ export type Database = {
           erp_sent_at: string | null
           id: string
           items: NonNullable<Json>
+          items_diff: NonNullable<Json>
           observations: string | null
           order_number: number
           origem: string
+          original_items: Json | null
           paid_at: string | null
           payment_environment: string | null
           payment_error: string | null
@@ -1740,9 +1742,11 @@ export type Database = {
           erp_sent_at?: string | null
           id?: string
           items?: NonNullable<Json>
+          items_diff?: NonNullable<Json>
           observations?: string | null
           order_number?: number
           origem?: string
+          original_items?: Json | null
           paid_at?: string | null
           payment_environment?: string | null
           payment_error?: string | null
@@ -1781,9 +1785,11 @@ export type Database = {
           erp_sent_at?: string | null
           id?: string
           items?: NonNullable<Json>
+          items_diff?: NonNullable<Json>
           observations?: string | null
           order_number?: number
           origem?: string
+          original_items?: Json | null
           paid_at?: string | null
           payment_environment?: string | null
           payment_error?: string | null
@@ -3501,6 +3507,10 @@ export type Database = {
       }
       mpz_prospect_registration_error: { Args: { c: Json }; Returns: string }
       mpz_valid_document: { Args: { value: string }; Returns: boolean }
+      order_items_diff: {
+        Args: { _cur: Json; _log: Json; _orig: Json }
+        Returns: Json
+      }
       order_reserves_stock: { Args: { _status: string }; Returns: boolean }
       portfolio_customer_keys: {
         Args: { _user_id: string }
@@ -3532,9 +3542,11 @@ export type Database = {
           erp_sent_at: string | null
           id: string
           items: NonNullable<Json>
+          items_diff: NonNullable<Json>
           observations: string | null
           order_number: number
           origem: string
+          original_items: Json | null
           paid_at: string | null
           payment_environment: string | null
           payment_error: string | null
@@ -3598,9 +3610,11 @@ export type Database = {
           erp_sent_at: string | null
           id: string
           items: NonNullable<Json>
+          items_diff: NonNullable<Json>
           observations: string | null
           order_number: number
           origem: string
+          original_items: Json | null
           paid_at: string | null
           payment_environment: string | null
           payment_error: string | null

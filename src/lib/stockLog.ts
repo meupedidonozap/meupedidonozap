@@ -93,3 +93,17 @@ export function clearPendingStockLog(storeId: string) {
   if (!storeId) return;
   try { localStorage.removeItem(key(storeId)); } catch { /* armazenamento indisponível */ }
 }
+
+/** Linha do confronto Original x Enviado: só produtos cuja quantidade mudou. */
+export type ItemChange = { code: string; name: string; orig: number; sent: number };
+
+/** Normaliza o confronto gravado no pedido e descarta o que não mudou. */
+export function itemChanges(diff: unknown): ItemChange[] {
+  if (!Array.isArray(diff)) return [];
+  return diff
+    .filter(r => r && typeof r === 'object')
+    .map((r: any) => ({ code: String(r.code || '').trim(), name: String(r.name || '').trim(), orig: Number(r.orig) || 0, sent: Number(r.sent) || 0 }))
+    .filter(r => (r.code || r.name) && r.orig !== r.sent);
+}
+
+export const piecesLabel = (n: number) => `${Number(n).toLocaleString('pt-BR')} ${Number(n) === 1 ? 'peça' : 'peças'}`;

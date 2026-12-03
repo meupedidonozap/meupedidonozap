@@ -122,18 +122,18 @@ export default function ErpOrdersPanel({ storeId, storeName, localOrders = [], o
         cliente_codigo: o.customer?.customerCode || '', data_emissao: o.created_at,
         valor_total: Number(o.total || 0), status: o.erp_order_code ? 'N' : 'L', _erp: o.erp_order_code || '',
         _name: o.customer?.name, _city: [o.customer?.city, o.customer?.uf].filter(Boolean).join(' - '),
-        _seller: String(o.customer?.sellerCode || '').trim(), _log: o.stock_log,
+        _seller: String(o.customer?.sellerCode || '').trim(), _log: o.items_diff,
       }));
     return sortOrdersByStatus([...pending, ...orders]);
   }, [orders, localOrders, term]);
 
-  // Log do pedido (itens removidos antes de gravar) dos pedidos do MPZ que já voltaram do ERP.
+  // Log do pedido (confronto original x enviado) dos pedidos do MPZ que já voltaram do ERP.
   const logByCode = useMemo(() => {
     const map = new Map<string, unknown>();
     localOrders.forEach((o) => {
-      if (!Array.isArray(o.stock_log) || !o.stock_log.length) return;
-      if (o.order_number != null) map.set(`n:${o.order_number}|${String(o.customer?.customerCode || '').trim()}`, o.stock_log);
-      if (o.erp_order_code) map.set(`e:${String(o.erp_order_code).trim()}`, o.stock_log);
+      if (!Array.isArray(o.items_diff) || !o.items_diff.length) return;
+      if (o.order_number != null) map.set(`n:${o.order_number}|${String(o.customer?.customerCode || '').trim()}`, o.items_diff);
+      if (o.erp_order_code) map.set(`e:${String(o.erp_order_code).trim()}`, o.items_diff);
     });
     return map;
   }, [localOrders]);
@@ -221,7 +221,7 @@ export default function ErpOrdersPanel({ storeId, storeName, localOrders = [], o
                   : <>Pedido ERP: <b className="text-foreground">{o.codigo_importacao || o.codigo}</b></>} • Cliente {o.cliente_codigo}</p>
                 {!o._local && o.ordem_faturamento && <p className="text-xs text-muted-foreground">OF {o.ordem_faturamento}</p>}
                 <p className="text-muted-foreground">{fmtDate(o.data_emissao)}</p>
-                <StockLogLink log={logOf(o)} label={o._local ? `#${o.codigo}` : `ERP ${o.codigo_importacao || o.codigo}`} />
+                <StockLogLink diff={logOf(o)} label={o._local ? `#${o.codigo}` : `ERP ${o.codigo_importacao || o.codigo}`} />
               </div>
               <div className="flex shrink-0 flex-col items-end justify-between gap-1">
                 {o.nota_fiscal_numero && <span className="text-xs text-muted-foreground">NF {o.nota_fiscal_numero}</span>}
@@ -303,7 +303,7 @@ function OrderDetail({ order, onClose, cloneStore, storeName }: { order: any | n
               <p><b>Total:</b> {formatCurrency(Number(order.valor_total))}</p>
               {Number(order.valor_faturado) > 0 && <p><b>Faturado:</b> {formatCurrency(Number(order.valor_faturado))}</p>}
             </div>
-            <StockLogLink log={mpz?.stock_log} label={`ERP ${order.codigo_importacao || order.codigo}`} />
+            <StockLogLink diff={mpz?.items_diff} label={`ERP ${order.codigo_importacao || order.codigo}`} />
             <div className="flex flex-wrap justify-end gap-2">
               {shown.length > 0 && (<>
                 <Button size="sm" variant="secondary" disabled={pdfBusy} onClick={() => pdf('preview')}><Eye className="mr-1 h-4 w-4" /> Ver PDF</Button>

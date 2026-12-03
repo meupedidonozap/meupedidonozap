@@ -47,3 +47,20 @@ describe('log do pedido: itens removidos ou reduzidos', () => {
     expect(mergeStockLog(null, [], 'João')).toEqual([]);
   });
 });
+
+describe('log do pedido: confronto original x enviado', () => {
+  it('mostra somente os produtos cuja quantidade mudou', async () => {
+    const { itemChanges, piecesLabel } = await import('./stockLog');
+    const rows = itemChanges([
+      { code: '7898418090507', name: 'A', orig: 2, sent: 0 },
+      { code: '7898418090040', name: 'B', orig: 50, sent: 25 },
+      { code: '7898418090001', name: 'C', orig: 3, sent: 3 },
+    ]);
+    expect(rows.map(r => `${r.code} - ${piecesLabel(r.orig)} / ${piecesLabel(r.sent)}`)).toEqual([
+      '7898418090507 - 2 peças / 0 peças',
+      '7898418090040 - 50 peças / 25 peças',
+    ]);
+    expect(piecesLabel(1)).toBe('1 peça');
+    expect(itemChanges(null)).toEqual([]);
+  });
+});
