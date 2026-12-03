@@ -100,6 +100,7 @@ Deno.serve(async (req) => {
         endereco_complemento: ["cliendcom", "complemento"], vendedor_codigo: ["clirepcod", "codigo_vendedor"],
         situacao: ["clisit", "situacao"], transportadora_codigo: ["transportadora", "clitrans", "clitransp", "clitracod"],
         transportadora_redespacho_codigo: ["transportadora_redespacho_codigo", "cliredcod", "redespacho"],
+        frete_redespacho_codigo: ["frete_redespacho_codigo", "cliredfre", "frete_redespacho"],
         frete_codigo: ["frete_codigo", "clifrepag"], segmento: ["segmento", "segcod", "codigo_segmento"],
         tabela_preco_codigo: ["tabela_preco_codigo", "clitabpre", "price_table"],
       };
@@ -223,6 +224,8 @@ Deno.serve(async (req) => {
         const red = FREE(r.transportadora_redespacho_codigo);
         payload.transportadora_redespacho = red && red !== "0" ? red : null;
       }
+      // Frete de redespacho (cliredfre): código do ERP sem conversão; ausência do campo não apaga o cadastro.
+      if ("frete_redespacho_codigo" in r) payload.frete_redespacho = FREE(r.frete_redespacho_codigo) || null;
       if (rowsMode) {
         // Campos completos da view dw_cliente
         const extra: Record<string, string> = {

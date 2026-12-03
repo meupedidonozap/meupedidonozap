@@ -2,7 +2,8 @@
 Clientes DiColore direto do ERP -> MPZ (sem Google Sheets e sem navegador).
 
 Lê a view public.dw_cliente existente no ERP (inclui frete_codigo
-0 = CIF / 1 = FOB), mais a transportadora de redespacho (ve001a.cliredcod), e envia ao MPZ só os clientes novos ou alterados.
+0 = CIF / 1 = FOB), mais a transportadora de redespacho (ve001a.cliredcod) e o frete de
+redespacho (ve001a.cliredfre), e envia ao MPZ só os clientes novos ou alterados.
 O envio ERP sincroniza cadastros; não cria nem modifica senhas de acesso.
 
 Uso:
@@ -95,6 +96,9 @@ VIEW_LOCAL = "public.vw_mpz_clientes"  # traz cidade (ve026.cidnom) e UF (cliest
 # Transportadora de redespacho do cliente (ve001a.cliredcod); a dw_cliente não traz este campo.
 SQL_REDESPACHO = "SELECT clicod::text AS clicod, clicodext::text AS clicodext, cliredcod::text AS cliredcod FROM ve001a"
 CAMPO_REDESPACHO = "transportadora_redespacho_codigo"
+# Frete de redespacho do cliente (ve001a.cliredfre); lido à parte para não derrubar a leitura da transportadora.
+SQL_FRETE_REDESPACHO = "SELECT clicod::text AS clicod, clicodext::text AS clicodext, cliredfre::text AS cliredfre FROM ve001a"
+CAMPO_FRETE_REDESPACHO = "frete_redespacho_codigo"
 INTERVALO = int(_env("MONITOR_INTERVALO_CLIENTES_ERP", padrao="180"))
 LOTE = 250
 TENTATIVAS = 3
@@ -132,7 +136,34 @@ def ler_clientes():
             con.rollback()
             log("Aviso: sem leitura de ve001a.cliredcod; redespacho não será alterado no MPZ.")
             redespachos = None
-    return [_com_redespacho(_com_localidade(c, locais), redespachos) for c in clientes]
+        try:
+            cur.execute(SQL_FRETE_REDESPACHO)
+            fretes = _mapa_frete_redespacho(cur.fetchall())
+        except Exception:
+            con.rollback()
+            log("Aviso: sem leitura de ve001a.cliredfre; frete de redespacho não será alterado no MPZ.")
+            fretes = None
+    return [_com_frete_redespacho(_com_redespacho(_com_localidade(c, locais), redespachos), fretes) for c in clientes]
+
+
+def _mapa_frete_redespacho(linhas):
+    # Código do ERP sem conversão ("0" é valor válido); clicod tem prioridade sobre clicodext.
+    mapa = {}
+    for chave in ("clicodext", "clicod"):
+        for r in linhas:
+            cod = _txt(r.get(chave))
+            if cod:
+                mapa[cod] = _txt(r.get("cliredfre"))
+    return mapa
+
+
+def _com_frete_redespacho(r, fretes):
+    # None = leitura indisponível: campo fica fora do envio e o MPZ preserva o valor atual.
+    if fretes is None or r.get(CAMPO_FRETE_REDESPACHO):
+        return r
+    cod = r.get("codigo_importacao", "")
+    r[CAMPO_FRETE_REDESPACHO] = fretes[cod] if cod in fretes else fretes.get(r.get("codigo", ""), "")
+    return r
 
 
 def _mapa_redespacho(linhas):

@@ -1,0 +1,2 @@
+ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS frete_redespacho text;
+COMMENT ON COLUMN public.customer_profiles.frete_redespacho IS 'Frete de redespacho do cliente no ERP (cliredfre); gravado pela sincronização e enviado no pedido.';

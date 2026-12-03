@@ -25,6 +25,12 @@ describe('integração unificada externa', () => {
     expect(toDwCliente({ ...prospect, complement: 'SALA 02', endereco_entrega_complemento: 'FUNDOS' }).endereco_entrega_complemento).toBe('FUNDOS');
     expect(toDwCliente(prospect).endereco_complemento).toBe('');
   });
+  it('frete de redespacho do cadastro segue na transmissão sem conversão', () => {
+    expect(toDwCliente({ ...prospect, frete_redespacho: '0' }).frete_redespacho_codigo).toBe('0');
+    expect(toDwCliente({ ...prospect, frete_redespacho: '1' }).frete_redespacho_codigo).toBe('1');
+    expect(toDwCliente(prospect).frete_redespacho_codigo).toBe('');
+  });
+
   it('transportadora de redespacho do cadastro segue na transmissão', () => {
     expect(toDwCliente({ ...prospect, transportadora: '171', transportadora_redespacho: '205' }).transportadora_redespacho_codigo).toBe('205');
     expect(toDwCliente(prospect).transportadora_redespacho_codigo).toBe('');

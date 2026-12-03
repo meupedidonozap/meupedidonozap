@@ -957,6 +957,7 @@ export type Database = {
           fisica_juridica: string | null
           forma_pagamento_codigo: string | null
           frete_codigo: string | null
+          frete_redespacho: string | null
           geo_attempted_at: string | null
           geo_error: string | null
           geo_formatted: string | null
@@ -1027,6 +1028,7 @@ export type Database = {
           fisica_juridica?: string | null
           forma_pagamento_codigo?: string | null
           frete_codigo?: string | null
+          frete_redespacho?: string | null
           geo_attempted_at?: string | null
           geo_error?: string | null
           geo_formatted?: string | null
@@ -1096,6 +1098,7 @@ export type Database = {
           fisica_juridica?: string | null
           forma_pagamento_codigo?: string | null
           frete_codigo?: string | null
+          frete_redespacho?: string | null
           geo_attempted_at?: string | null
           geo_error?: string | null
           geo_formatted?: string | null

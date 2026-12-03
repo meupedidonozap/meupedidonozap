@@ -78,6 +78,19 @@ class CustomerSyncTests(unittest.TestCase):
         r = self.sync._com_redespacho({"codigo": "90315", "codigo_importacao": "90315"}, None)
         self.assertNotIn("transportadora_redespacho_codigo", r)
 
+    def test_frete_redespacho_comes_from_ve001a_and_keeps_zero(self):
+        mapa = self.sync._mapa_frete_redespacho([
+            {"clicod": "90315", "clicodext": "", "cliredfre": "1"},
+            {"clicod": "90316", "clicodext": "", "cliredfre": "0"}])
+        com = self.sync._com_frete_redespacho({"codigo": "90315", "codigo_importacao": "90315"}, mapa)
+        zero = self.sync._com_frete_redespacho({"codigo": "90316", "codigo_importacao": "90316"}, mapa)
+        self.assertEqual(com["frete_redespacho_codigo"], "1")
+        self.assertEqual(zero["frete_redespacho_codigo"], "0")
+
+    def test_frete_redespacho_is_omitted_when_unreadable(self):
+        r = self.sync._com_frete_redespacho({"codigo": "90315", "codigo_importacao": "90315"}, None)
+        self.assertNotIn("frete_redespacho_codigo", r)
+
     def test_monitor_interval_remains_three_minutes(self):
         self.assertEqual(self.sync.INTERVALO, 180)
 

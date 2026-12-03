@@ -43,7 +43,9 @@ CREATE OR REPLACE VIEW public.mpz_cliente AS
     c.clilimcre::double precision                                        AS total_limite_credito,
     c.clinatcod::character varying(60)                                   AS grupo_tributario_codigo,
     c.cliregtri::character varying(10)                                   AS regime_tributario,
-    c.clicnae::character varying(20)                                     AS cnae
+    c.clicnae::character varying(20)                                     AS cnae,
+    -- Coluna nova sempre no FIM: CREATE OR REPLACE VIEW não aceita coluna nova no meio.
+    NULLIF(btrim(c.cliredfre::text), '')::character varying(60)          AS frete_redespacho_codigo
    FROM ve001a c
    LEFT JOIN ve001d e ON e.clicod = c.clicod
   WHERE c.clicla = ANY (ARRAY['CL'::bpchar, 'AM'::bpchar]);
@@ -54,3 +56,5 @@ GRANT SELECT ON public.mpz_cliente TO automacao_dicolore;
 SELECT codigo, razao_social, vendedor_codigo, tabela_preco_codigo, frete_codigo, endereco_cidade
   FROM public.mpz_cliente WHERE codigo = '92751';
 SELECT frete_codigo, count(*) FROM public.mpz_cliente GROUP BY 1;
+SELECT codigo, razao_social, transportadora_redespacho_codigo, frete_redespacho_codigo
+  FROM public.mpz_cliente WHERE transportadora_redespacho_codigo IS NOT NULL LIMIT 5;
