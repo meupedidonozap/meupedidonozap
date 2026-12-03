@@ -90,6 +90,7 @@ export function useCreateOrder() {
         shipping_code: order.shippingCode || null,
         shipping_deadline: order.shippingDeadline ?? null,
         client_order_id: (order as any).clientOrderId || null,
+        ...((order as any).stockLog?.length ? { stock_log: (order as any).stockLog } : {}),
       }).select().single();
       if (error && (error as any).code === '23505' && (order as any).clientOrderId) {
         // Mesmo carrinho já salvo: devolve o pedido existente em vez de duplicar.

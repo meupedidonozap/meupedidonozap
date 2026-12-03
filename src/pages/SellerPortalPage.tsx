@@ -34,6 +34,7 @@ import { resolveStorePriceTable } from '@/lib/pricing';
 import TitlesPanel from '@/components/TitlesPanel';
 import InvoicesPanel from '@/components/InvoicesPanel';
 import ErpOrdersPanel from '@/components/ErpOrdersPanel';
+import StockLogLink from '@/components/StockLogLink';
 import SellerPendingOrderDialog from '@/components/SellerPendingOrderDialog';
 import ResultsDrilldown from '@/components/results/ResultsDrilldown';
 import ClientIntelligencePanel from '@/components/ClientIntelligencePanel';
@@ -78,7 +79,7 @@ export default function SellerPortalPage() {
     enabled: !!store?.id && seller.canSell && (store?.slug !== 'dicolore' || section === 'vendas'),
     queryFn: async () => {
       if (!store) throw new Error('Loja não encontrada');
-      let q = supabase.from('orders').select('id, order_number, customer, total, status, created_at, origem, erp_order_code')
+      let q = supabase.from('orders').select('id, order_number, customer, total, status, created_at, origem, erp_order_code, stock_log')
         .eq('store_id', store.id).order('created_at', { ascending: false }).range(0, 4999);
       if (codes.length) q = q.in('customer->>sellerCode', codes);
       const { data, error } = await q;
@@ -232,6 +233,7 @@ export default function SellerPortalPage() {
               <p className="text-muted-foreground">{[c.city, c.uf].filter(Boolean).join(' - ')}</p>
               <p className="text-muted-foreground">Cód: {o._offline ? 'AGUARDANDO REDE' : quote ? 'ORÇAMENTO' : `#${o.order_number}`}{c.customerCode ? ` • Cliente ${c.customerCode}` : ''}</p>
               <p className="text-muted-foreground">{new Date(o.created_at).toLocaleDateString('pt-BR')}</p>
+              <StockLogLink log={o.stock_log} label={quote ? '' : `#${o.order_number}`} />
             </div>
             <div className="flex shrink-0 flex-col items-end gap-2">
               {o._offline
@@ -340,7 +342,7 @@ export default function SellerPortalPage() {
                 <TabsContent value="pedidos" className="space-y-2">
                   {store.slug === 'dicolore' ? (
                     <>
-                      <ErpOrdersPanel storeId={store.id} allowedSellerCodes={codes} cloneStore={seller.canSell ? store : null} localOrders={allOrders.filter((o: any) => !['orcamento', 'cancelado'].includes(o.status))} onLocalClick={setPendingOrderId} />
+                      <ErpOrdersPanel storeId={store.id} storeName={store.name} allowedSellerCodes={codes} cloneStore={seller.canSell ? store : null} localOrders={allOrders.filter((o: any) => !['orcamento', 'cancelado'].includes(o.status))} onLocalClick={setPendingOrderId} />
                       <SellerPendingOrderDialog orderId={pendingOrderId} store={store} onClose={() => setPendingOrderId(null)} />
                       <ReleasePaymentDialog order={paymentOrder} store={store} viewer={{ isAdmin: seller.isAdmin, isTelevendas: seller.isTelevendas, name: seller.sellerName, erpCode: seller.erpCode }} onClose={() => setPaymentOrder(null)} onReleased={() => qc.invalidateQueries({ queryKey: ['seller-orders'] })} />
                     </>

@@ -1,1 +1,1 @@
-{"stores":["dicolore"],"release":"2026-12-03-transportadora-redespacho","message":"Cadastro do cliente passa a ter a transportadora de redespacho, enviada junto com o pedido."}
+{"stores": ["dicolore"], "release": "2026-12-03-log-do-pedido", "message": "Vendas > Pedidos mostra os itens e o PDF do pedido, e o novo \"Log do pedido\" guarda os itens removidos por falta de estoque."}

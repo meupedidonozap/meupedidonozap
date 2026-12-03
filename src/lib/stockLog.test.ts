@@ -1,0 +1,49 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { addPendingStockLog, clearPendingStockLog, mergeStockLog, readPendingStockLog, removalReason, stockLogEntries, REASON_INACTIVE, REASON_PRICE, REASON_STOCK } from './stockLog';
+
+const product = (over: any = {}) => ({ id: 'p1', code: 'A1', name: 'Escova', stock: 5, priceTable4: 20, isActive: true, hasVariants: false, variants: [], ...over }) as any;
+const item = (over: any = {}) => ({ productId: 'p1', name: 'Escova', code: 'A1', price: 10, quantity: 6, ...over }) as any;
+
+describe('log do pedido: itens removidos ou reduzidos', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('guarda código, descrição e a quantidade que estava no carrinho do item removido', () => {
+    const [e] = stockLogEntries([item()], REASON_STOCK, 'Finalização', '2026-12-03T12:00:00.000Z');
+    expect(e).toEqual({ at: '2026-12-03T12:00:00.000Z', action: 'removido', code: 'A1', name: 'Escova', requested: 6, kept: 0, reason: 'Sem estoque', where: 'Finalização' });
+  });
+
+  it('registra como reduzido quando parte da quantidade foi mantida', () => {
+    const [e] = stockLogEntries([{ ...item(), kept: 2 }], REASON_STOCK, 'Carrinho');
+    expect(e).toMatchObject({ action: 'reduzido', requested: 6, kept: 2 });
+  });
+
+  it('identifica o motivo: sem estoque, sem preço na tabela ou fora do catálogo', () => {
+    expect(removalReason(item(), [product({ stock: 0 })], 4, true)).toBe(REASON_STOCK);
+    expect(removalReason(item(), [product({ priceTable4: 0 })], 4, true)).toBe(REASON_PRICE);
+    expect(removalReason(item(), [product({ isActive: false })], 4, true)).toBe(REASON_INACTIVE);
+    expect(removalReason(item({ productId: 'x' }), [product()], 4, true)).toBe(REASON_INACTIVE);
+  });
+
+  it('mantém as ocorrências no aparelho até o pedido ser gravado, sem repetir a mesma', () => {
+    const entries = stockLogEntries([item()], REASON_STOCK, 'Carrinho');
+    addPendingStockLog('s1', entries);
+    addPendingStockLog('s1', stockLogEntries([item()], REASON_STOCK, 'Carrinho'));
+    expect(readPendingStockLog('s1')).toHaveLength(1);
+    expect(readPendingStockLog('outra-loja')).toEqual([]);
+    clearPendingStockLog('s1');
+    expect(readPendingStockLog('s1')).toEqual([]);
+  });
+
+  it('descarta ocorrências antigas de um carrinho abandonado', () => {
+    addPendingStockLog('s1', stockLogEntries([item()], REASON_STOCK, 'Carrinho', '2026-12-01T00:00:00.000Z'));
+    expect(readPendingStockLog('s1', new Date('2026-12-03T00:00:00.000Z').getTime())).toEqual([]);
+  });
+
+  it('ao salvar, soma ao log já gravado no pedido e identifica quem fez', () => {
+    const old = stockLogEntries([item({ code: 'B2', name: 'Pente' })], REASON_STOCK, 'Carrinho', '2026-12-01T10:00:00.000Z').map(e => ({ ...e, by: 'Grazi' }));
+    const merged = mergeStockLog(old, stockLogEntries([item()], REASON_STOCK, 'Finalização', '2026-12-03T10:00:00.000Z'), 'João');
+    expect(merged.map(e => [e.code, e.by])).toEqual([['B2', 'Grazi'], ['A1', 'João']]);
+    expect(mergeStockLog(merged, stockLogEntries([item()], REASON_STOCK, 'Finalização', '2026-12-03T10:00:00.000Z'), 'João')).toHaveLength(2);
+    expect(mergeStockLog(null, [], 'João')).toEqual([]);
+  });
+});

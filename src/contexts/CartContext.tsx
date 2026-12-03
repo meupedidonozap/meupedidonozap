@@ -1,9 +1,10 @@
-import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef, ReactNode } from 'react';
 import type { CartItem, Cart, DiscountRule } from '@/types';
 import { computeGroupDiscounts } from '@/lib/groupDiscounts';
 import { getProductPriceOrNull, getVariantPriceOrNull, hasStock, type PriceTable } from '@/lib/pricing';
 import { toast } from 'sonner';
 import { reportOrderPriceIssues } from '@/lib/orderPriceIssues';
+import { addPendingStockLog, clearPendingStockLog, isDicolorePath, stockLogEntries, REASON_PRICE, REASON_STOCK } from '@/lib/stockLog';
 
 /**
  * Composite key for grouping cart items. Two items only stack if their
@@ -66,6 +67,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [itemDiscounts, setItemDiscounts] = useState<Record<string, number>>({});
   const [customerPriceTable, setCustomerPriceTableState] = useState<PriceTable>(4);
   const [discountsBlocked, setDiscountsBlocked] = useState(false);
+  // Loja atual lida na hora da chamada: esvaziar o carrinho também descarta o log pendente dele.
+  const storeIdRef = useRef(cart.storeId);
+  storeIdRef.current = cart.storeId;
 
   // Persist cart to localStorage whenever it changes
   useEffect(() => {
@@ -107,7 +111,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setCart(prev => {
       if (prev.items.length === 0) return prev;
       const removed: CartItem[] = [];
-      let outOfStock = 0;
+      const outOfStock: CartItem[] = [];
       let changed = false;
       const next: CartItem[] = [];
       for (const it of prev.items) {
@@ -120,16 +124,26 @@ export function CartProvider({ children }: { children: ReactNode }) {
         const variant = it.variantId
           ? (product.variants || []).find((v: any) => v.id === it.variantId)
           : null;
-        if (!hasStock(product as any, variant, stockEnabled)) { outOfStock++; changed = true; continue; }
+        if (!hasStock(product as any, variant, stockEnabled)) { outOfStock.push(it); changed = true; continue; }
         if (price !== it.price) { changed = true; next.push({ ...it, price }); }
         else next.push(it);
       }
       if (!changed) return prev;
-      if (removed.length > 0) {
-        if (!reportOrderPriceIssues({ items: removed, table, description: 'Estes itens ficaram sem preço na sua tabela e foram removidos do carrinho.' })) toast.error('Alguns itens não estão disponíveis para a sua tabela de preço e foram removidos');
+      if (isDicolorePath()) {
+        addPendingStockLog(prev.storeId, [
+          ...stockLogEntries(removed, REASON_PRICE, 'Carrinho'),
+          ...stockLogEntries(outOfStock, REASON_STOCK, 'Carrinho'),
+        ]);
       }
-      if (outOfStock > 0) {
-        toast.error('Alguns itens ficaram sem estoque e foram removidos do carrinho');
+      if (outOfStock.length > 0) {
+        // Um aviso só, com cada item, a quantidade pedida e o motivo.
+        const listed = [
+          ...outOfStock.map(i => ({ ...i, reason: REASON_STOCK })),
+          ...removed.map(i => ({ ...i, reason: REASON_PRICE })),
+        ];
+        if (!reportOrderPriceIssues({ items: listed, table, removal: true, title: 'Itens removidos do carrinho', description: 'Estes itens não puderam continuar no pedido e foram removidos. A lista fica guardada no Log do pedido.' })) toast.error('Alguns itens ficaram sem estoque e foram removidos do carrinho');
+      } else if (removed.length > 0) {
+        if (!reportOrderPriceIssues({ items: removed, table, description: 'Estes itens ficaram sem preço na sua tabela e foram removidos do carrinho.' })) toast.error('Alguns itens não estão disponíveis para a sua tabela de preço e foram removidos');
       }
       const { subtotal, total } = calculateTotals(next, prev.couponDiscount, prev.quantityDiscount);
       return { ...prev, items: next, subtotal, total };
@@ -137,6 +151,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [customerPriceTable]);
 
   const setStoreId = useCallback((storeId: string) => {
+    storeIdRef.current = storeId;
     setCart(prev => {
       if (prev.storeId !== storeId) {
         try {
@@ -238,6 +253,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearCart = useCallback(() => {
+    clearPendingStockLog(storeIdRef.current);
     setCart(prev => {
       localStorage.removeItem(`cart_${prev.storeId}`);
       return { ...initialCart, storeId: prev.storeId };

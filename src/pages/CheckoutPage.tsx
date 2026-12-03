@@ -40,6 +40,7 @@ import { customerDiscountsBlocked } from '@/lib/customerDiscountPolicy';
 import { reportOrderPriceIssues } from '@/lib/orderPriceIssues';
 import { useProducts, mapProduct } from '@/hooks/useProducts';
 import { outOfStockCartItems } from '@/lib/stockCheck';
+import { addPendingStockLog, clearPendingStockLog, mergeStockLog, readPendingStockLog, stockLogEntries, REASON_STOCK } from '@/lib/stockLog';
 import { wouldExceedMaterialApoio, MATERIAL_APOIO_MSG } from '@/lib/materialApoio';
 import { expandKitItems } from '@/lib/kitExpansion';
 import { useStoreKitMap } from '@/hooks/useProductKits';
@@ -699,6 +700,8 @@ export default function CheckoutPage() {
         const out = outOfStockCartItems(cart.items, fresh.map(mapProduct), true);
         if (out.length) {
           out.forEach(i => removeItem(i.productId, i.variantId));
+          addPendingStockLog(store.id, stockLogEntries(out, REASON_STOCK, 'Finalização'));
+          reportOrderPriceIssues({ items: out.map(i => ({ ...i, reason: REASON_STOCK })), table: activePriceTable, removal: true, title: 'Itens removidos do pedido', description: 'Estes itens ficaram sem estoque e foram removidos. A lista fica guardada no Log do pedido. Confira o pedido e finalize novamente.' }, store.slug);
           const shown = out.slice(0, 8).map(i => i.code || i.name).join(', ');
           toast.error(`${out.length === 1 ? 'Este item ficou' : 'Estes itens ficaram'} sem estoque e ${out.length === 1 ? 'foi removido' : 'foram removidos'} do pedido: ${shown}${out.length > 8 ? '…' : ''}. Confira o pedido e finalize novamente.`, { duration: 12000 });
           opts.releaseWa?.win?.close();
@@ -787,8 +790,12 @@ export default function CheckoutPage() {
       }
 
 
+      // Itens que saíram deste carrinho antes de gravar: vão junto como "Log do pedido".
+      const pendingStockLog = store.slug === 'dicolore' ? readPendingStockLog(store.id) : [];
+      const stockLogBy = seller.sellerName || user?.email || formData.name;
       const orderPayload: any = {
         storeId: store.id,
+        stockLog: mergeStockLog([], pendingStockLog, stockLogBy),
         customer: {
           name: formData.name, cpfCnpj: formData.cpfCnpj, whatsapp: formData.whatsapp,
           cep: isPickup ? '' : formData.cep, uf: isPickup ? '' : formData.uf, city: isPickup ? '' : formData.city,
@@ -879,18 +886,20 @@ export default function CheckoutPage() {
         waWindow?.close();
         const byCustomer = !sellerOrder && !!editingQuote.byCustomer;
         let editedCustomer: any = orderPayload.customer;
+        let savedStockLog: unknown = [];
         if (byCustomer && store.slug === 'dicolore') {
           const { data: saved, error: savedErr } = await supabase.from('orders')
-            .select('customer,origem,user_id,status,xml_downloaded_at').eq('id', editingQuote.id).eq('store_id', store.id).single();
+            .select('customer,origem,user_id,status,xml_downloaded_at,stock_log').eq('id', editingQuote.id).eq('store_id', store.id).single();
           if (savedErr || !saved || saved.status !== 'orcamento' || saved.xml_downloaded_at) {
             throw new Error('Este pedido não está mais disponível para edição. Nenhum pedido novo foi criado.');
           }
           // A customer correction keeps the saved recipient/claim and original creator.
           editedCustomer = mergeEditedCustomer(saved as any, orderPayload.customer, {});
+          savedStockLog = (saved as any).stock_log;
         }
         if (!byCustomer) {
           // Mantém quem criou/assumiu e confere o dono no estado atual do pedido.
-          const { data: saved, error: savedErr } = await supabase.from('orders').select('customer,origem,user_id').eq('id', editingQuote.id).single();
+          const { data: saved, error: savedErr } = await supabase.from('orders').select('customer,origem,user_id,stock_log').eq('id', editingQuote.id).single();
           if (savedErr || !saved) throw new Error('O orçamento em edição não está mais disponível. Nenhum orçamento novo foi criado.');
           const viewer = { isAdmin: seller.isAdmin, isTelevendas: seller.isTelevendas, name: seller.sellerName, erpCode: seller.erpCode };
           if (!canEditOrder(saved as any, viewer)) {
@@ -898,6 +907,7 @@ export default function CheckoutPage() {
             throw new Error(`Este pedido já foi assumido por ${ow.name || 'outro responsável'}.`);
           }
           editedCustomer = mergeEditedCustomer(saved as any, orderPayload.customer, viewer);
+          savedStockLog = (saved as any).stock_log;
         }
         const { data: upd, error: upErr } = await supabase.from('orders').update({
           customer: editedCustomer as any,
@@ -910,9 +920,11 @@ export default function CheckoutPage() {
           delivery_shift: orderPayload.deliveryShift,
           observations: orderPayload.observations ?? null,
           status: asQuote && !byCustomer ? 'orcamento' : 'pendente',
+          ...(pendingStockLog.length ? { stock_log: mergeStockLog(savedStockLog, pendingStockLog, stockLogBy) as any } : {}),
         }).eq('id', editingQuote.id).select().single();
         if (upErr) throw new Error(`O orçamento em edição não está mais disponível para alteração (${upErr.message}). Nenhum orçamento novo foi criado.`);
         setEditingQuote(null);
+        clearPendingStockLog(store.id);
         let released = false;
         if (opts.release && canOfferRelease && !asQuote && store.slug === 'dicolore') {
           const issues = getReleaseIssues({ customer: orderPayload.customer, items: orderPayload.items as any, requirePayment: releasePaymentRequired(store.slug, store.settings) });
@@ -973,6 +985,7 @@ export default function CheckoutPage() {
           cart.items.map((i: any) => ({ productId: i.productId, variantId: i.variantId, quantity: i.quantity, price: i.price })));
       }
       const created: any = await createOrder.mutateAsync(orderPayload);
+      clearPendingStockLog(store.id);
       if (created?.__duplicate) {
         toast.info(`Orçamento já salvo (#${created.order_number}). Nenhuma cópia foi criada.`, { duration: 8000 });
         opts.releaseWa?.win?.close();

@@ -2,11 +2,13 @@ import type { CartItem } from '@/types';
 import type { PriceTable } from './pricing';
 
 export type OrderPriceIssue = {
-  items: Pick<CartItem, 'productId' | 'variantId' | 'name' | 'code' | 'color' | 'size'>[];
+  items: (Pick<CartItem, 'productId' | 'variantId' | 'name' | 'code' | 'color' | 'size'> & { quantity?: number; reason?: string })[];
   table: PriceTable;
   description: string;
   orderNumber?: number | string;
   title?: string;
+  /** Aviso de itens removidos (estoque etc.): mostra a quantidade pedida e o motivo, sem citar a tabela. */
+  removal?: boolean;
 };
 
 let current: OrderPriceIssue | null = null;

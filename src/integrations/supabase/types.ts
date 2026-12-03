@@ -1713,6 +1713,7 @@ export type Database = {
           shipping_service: string | null
           shipping_tracking: string | null
           status: string
+          stock_log: NonNullable<Json>
           store_id: string
           subtotal: number
           superfrete_error: string | null
@@ -1754,6 +1755,7 @@ export type Database = {
           shipping_service?: string | null
           shipping_tracking?: string | null
           status?: string
+          stock_log?: NonNullable<Json>
           store_id: string
           subtotal?: number
           superfrete_error?: string | null
@@ -1794,6 +1796,7 @@ export type Database = {
           shipping_service?: string | null
           shipping_tracking?: string | null
           status?: string
+          stock_log?: NonNullable<Json>
           store_id?: string
           subtotal?: number
           superfrete_error?: string | null
@@ -3544,6 +3547,7 @@ export type Database = {
           shipping_service: string | null
           shipping_tracking: string | null
           status: string
+          stock_log: NonNullable<Json>
           store_id: string
           subtotal: number
           superfrete_error: string | null
@@ -3609,6 +3613,7 @@ export type Database = {
           shipping_service: string | null
           shipping_tracking: string | null
           status: string
+          stock_log: NonNullable<Json>
           store_id: string
           subtotal: number
           superfrete_error: string | null

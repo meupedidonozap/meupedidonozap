@@ -1,0 +1,2 @@
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS stock_log jsonb NOT NULL DEFAULT '[]'::jsonb;
+COMMENT ON COLUMN public.orders.stock_log IS 'Itens removidos ou reduzidos do carrinho antes de gravar o pedido (informativo para o vendedor).';

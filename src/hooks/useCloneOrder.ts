@@ -9,6 +9,7 @@ import { mapProduct } from '@/hooks/useProducts';
 import { buildCloneItems, type CloneLine } from '@/lib/orderClone';
 import { resolveStorePriceTable } from '@/lib/pricing';
 import { setEditingQuote } from '@/lib/quoteEditing';
+import { addPendingStockLog, stockLogEntries, REASON_STOCK } from '@/lib/stockLog';
 
 export type CloneStore = { id: string; slug: string };
 export type CloneSource = {
@@ -37,21 +38,25 @@ async function loadProducts(storeId: string, column: 'id' | 'code', values: stri
   return out.map(mapProduct);
 }
 
-/** Pedido do ERP sem itens sincronizados: usa o pedido original do MPZ, se for do mesmo cliente. */
-async function mpzItemsForErpOrder(storeId: string, erp: any): Promise<any[]> {
+/** Pedido do MPZ que deu origem a um pedido do ERP (mesmo cliente), lido sob a permissão do usuário. */
+export async function findMpzOrderForErp(storeId: string, erp: any): Promise<any | null> {
   const found: any[] = [];
   const ref = trim(erp?.codigo);
   if (/^\d{1,9}$/.test(ref)) {
-    const { data } = await supabase.from('orders').select('items, customer').eq('store_id', storeId).eq('order_number', Number(ref)).limit(5);
+    const { data } = await supabase.from('orders').select('*').eq('store_id', storeId).eq('order_number', Number(ref)).limit(5);
     found.push(...(data || []));
   }
   const erpCode = trim(erp?.codigo_importacao);
   if (erpCode) {
-    const { data } = await supabase.from('orders').select('items, customer').eq('store_id', storeId).eq('erp_order_code', erpCode).limit(5);
+    const { data } = await supabase.from('orders').select('*').eq('store_id', storeId).eq('erp_order_code', erpCode).limit(5);
     found.push(...(data || []));
   }
-  const same = found.find(o => trim((o.customer as any)?.customerCode) === trim(erp?.cliente_codigo));
-  return ((same?.items as any[]) || []);
+  return found.find(o => trim((o.customer as any)?.customerCode) === trim(erp?.cliente_codigo)) || null;
+}
+
+/** Pedido do ERP sem itens sincronizados: usa o pedido original do MPZ, se for do mesmo cliente. */
+async function mpzItemsForErpOrder(storeId: string, erp: any): Promise<any[]> {
+  return (((await findMpzOrderForErp(storeId, erp))?.items as any[]) || []);
 }
 
 /** Copia um pedido existente para o carrinho como um pedido NOVO do mesmo cliente. */
@@ -96,7 +101,7 @@ export function useCloneOrder(store?: CloneStore | null) {
       const { data: storeRow, error: storeError } = await supabase.from('stores').select('settings').eq('id', store.id).single();
       if (storeError) throw storeError;
       const stockEnabled = (storeRow?.settings as any)?.useStockIntegration === true;
-      const { items, skipped, outOfStock } = buildCloneItems(lines, products, table, stockEnabled);
+      const { items, skipped, outOfStock, dropped } = buildCloneItems(lines, products, table, stockEnabled);
       if (!items.length) throw new Error(outOfStock.length && !skipped.length
         ? 'Todos os itens deste pedido estão sem estoque hoje.'
         : 'Nenhum item deste pedido está disponível hoje para este cliente.');
@@ -109,6 +114,11 @@ export function useCloneOrder(store?: CloneStore | null) {
       // Pedido novo: nunca salvar por cima de um pedido que estava em edição.
       setEditingQuote(null);
       for (const it of items) addItem(it);
+      // Depois de esvaziar o carrinho: o que ficou de fora acompanha o pedido novo como "Log do pedido".
+      if (store.slug === 'dicolore') {
+        addPendingStockLog(store.id, stockLogEntries(dropped as any,
+          (d: any) => d.reason === 'stock' ? REASON_STOCK : 'Inativo ou sem preço na tabela do cliente', 'Clonagem'));
+      }
       toast.success(`Pedido clonado: ${items.length} ${items.length === 1 ? 'item' : 'itens'} no carrinho de ${profile.name}`);
       if (skipped.length) {
         const shown = skipped.slice(0, 8).join(', ');

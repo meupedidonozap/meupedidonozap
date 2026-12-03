@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDicoloreQuery as useQuery, useDicoloreRemoteTerm } from '@/hooks/useDicoloreQuery';
-import { Copy, Loader2, Search } from 'lucide-react';
+import { Copy, Eye, FileDown, Loader2, Search } from 'lucide-react';
+import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { formatCurrency } from '@/lib/formatters';
 import { Card, CardContent } from '@/components/ui/card';
@@ -10,10 +11,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useAllStoreSellers } from '@/hooks/useStoreSellers';
 import { sortErpOrders, sortOrdersByStatus } from '@/lib/erpOrderSort';
 import { Button } from '@/components/ui/button';
-import { useCloneOrder, type CloneStore } from '@/hooks/useCloneOrder';
+import { findMpzOrderForErp, useCloneOrder, type CloneStore } from '@/hooks/useCloneOrder';
+import { buildOrderPdfFile, deliverOrderPdfFile, type PdfDeliveryMode } from '@/lib/shareOrderPdf';
+import StockLogLink from '@/components/StockLogLink';
 
 type Props = {
   storeId: string;
+  /** Nome da loja no cabeçalho do PDF do pedido */
+  storeName?: string;
   /** Pedidos criados aqui que ainda não voltaram do ERP */
   localOrders?: any[];
   onLocalClick?: (id: string) => void;
@@ -52,7 +57,7 @@ function periodStart(p: string): string | undefined {
 const fmtDate = (d?: string | null) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '');
 const clean = (s: string) => s.replace(/[%*(),[\]]/g, '').trim();
 
-export default function ErpOrdersPanel({ storeId, localOrders = [], onLocalClick, allowedSellerCodes, cloneStore }: Props) {
+export default function ErpOrdersPanel({ storeId, storeName, localOrders = [], onLocalClick, allowedSellerCodes, cloneStore }: Props) {
   const [search, setSearch] = useState('');
   const [searchTerm, setTerm] = useState('');
   const term = useDicoloreRemoteTerm(searchTerm);
@@ -117,10 +122,23 @@ export default function ErpOrdersPanel({ storeId, localOrders = [], onLocalClick
         cliente_codigo: o.customer?.customerCode || '', data_emissao: o.created_at,
         valor_total: Number(o.total || 0), status: o.erp_order_code ? 'N' : 'L', _erp: o.erp_order_code || '',
         _name: o.customer?.name, _city: [o.customer?.city, o.customer?.uf].filter(Boolean).join(' - '),
-        _seller: String(o.customer?.sellerCode || '').trim(),
+        _seller: String(o.customer?.sellerCode || '').trim(), _log: o.stock_log,
       }));
     return sortOrdersByStatus([...pending, ...orders]);
   }, [orders, localOrders, term]);
+
+  // Log do pedido (itens removidos antes de gravar) dos pedidos do MPZ que já voltaram do ERP.
+  const logByCode = useMemo(() => {
+    const map = new Map<string, unknown>();
+    localOrders.forEach((o) => {
+      if (!Array.isArray(o.stock_log) || !o.stock_log.length) return;
+      if (o.order_number != null) map.set(`n:${o.order_number}|${String(o.customer?.customerCode || '').trim()}`, o.stock_log);
+      if (o.erp_order_code) map.set(`e:${String(o.erp_order_code).trim()}`, o.stock_log);
+    });
+    return map;
+  }, [localOrders]);
+  const logOf = (o: any) => o._local ? o._log
+    : logByCode.get(`e:${String(o.codigo_importacao || '').trim()}`) ?? logByCode.get(`n:${String(o.codigo || '').trim()}|${String(o.cliente_codigo || '').trim()}`);
 
   const sellerOptions = useMemo(() => {
     const allowed = allowedSellerCodes?.length ? new Set(allowedSellerCodes.map((c) => c.trim())) : null;
@@ -203,6 +221,7 @@ export default function ErpOrdersPanel({ storeId, localOrders = [], onLocalClick
                   : <>Pedido ERP: <b className="text-foreground">{o.codigo_importacao || o.codigo}</b></>} • Cliente {o.cliente_codigo}</p>
                 {!o._local && o.ordem_faturamento && <p className="text-xs text-muted-foreground">OF {o.ordem_faturamento}</p>}
                 <p className="text-muted-foreground">{fmtDate(o.data_emissao)}</p>
+                <StockLogLink log={logOf(o)} label={o._local ? `#${o.codigo}` : `ERP ${o.codigo_importacao || o.codigo}`} />
               </div>
               <div className="flex shrink-0 flex-col items-end justify-between gap-1">
                 {o.nota_fiscal_numero && <span className="text-xs text-muted-foreground">NF {o.nota_fiscal_numero}</span>}
@@ -214,13 +233,29 @@ export default function ErpOrdersPanel({ storeId, localOrders = [], onLocalClick
         );
       })}
 
-      <OrderDetail order={open} onClose={() => setOpen(null)} cloneStore={cloneStore} />
+      <OrderDetail order={open} onClose={() => setOpen(null)} cloneStore={cloneStore} storeName={storeName} />
     </div>
   );
 }
 
-function OrderDetail({ order, onClose, cloneStore }: { order: any | null; onClose: () => void; cloneStore?: CloneStore | null }) {
+const money = (v: unknown) => Number(v || 0);
+/** Itens do pedido original do MPZ, no formato da tabela de itens do ERP. */
+const mpzRows = (mpz: any) => ((mpz?.items as any[]) || []).map((it, i) => {
+  const unit = money(it.price) * (1 - money(it.discountPercent) / 100);
+  const variant = [it.size, it.color].filter(Boolean).join(' / ');
+  return { id: `mpz-${i}`, produto_codigo: it.code || '', produto_descricao: `${it.name || ''}${variant ? ` (${variant})` : ''}`,
+    quantidade: money(it.quantity), quantidade_faturada: null, valor_unitario: unit, valor_total: unit * money(it.quantity) };
+});
+
+function OrderDetail({ order, onClose, cloneStore, storeName }: { order: any | null; onClose: () => void; cloneStore?: CloneStore | null; storeName?: string }) {
   const { clone, busy } = useCloneOrder(cloneStore);
+  // O monitor do ERP envia só o cabeçalho: os itens vêm do pedido original do MPZ quando ele existe.
+  const { data: mpz = null, isLoading: mpzLoading } = useQuery({
+    queryKey: ['erp-order-mpz', order?.store_id, order?.external_key],
+    enabled: !!order,
+    queryFn: () => findMpzOrderForErp(order.store_id, order),
+  });
+  const [pdfBusy, setPdfBusy] = useState(false);
   const { data: items = [], isLoading } = useQuery({
     queryKey: ['erp-order-items', order?.store_id, order?.external_key],
     enabled: !!order,
@@ -232,6 +267,26 @@ function OrderDetail({ order, onClose, cloneStore }: { order: any | null; onClos
     },
   });
   const st = order ? STATUS[order.status] || STATUS.N : null;
+  const fromMpz = items.length === 0 && !!mpz;
+  const shown: any[] = items.length ? items : mpzRows(mpz);
+  const loadingItems = isLoading || (items.length === 0 && mpzLoading);
+  const pdf = async (mode: PdfDeliveryMode) => {
+    setPdfBusy(true);
+    try {
+      // Pedido que nasceu no MPZ: o mesmo PDF das outras telas. Pedido só do ERP: montado com os itens sincronizados.
+      const source = mpz || {
+        status: 'confirmado', order_number: order.codigo_importacao || order.codigo, created_at: order.data_emissao,
+        customer: { customerCode: order.cliente_codigo, name: order._client?.name || '', city: order._client?.city, uf: order._client?.uf },
+        items: items.map((it: any) => ({ code: it.produto_codigo, name: it.produto_descricao, quantity: money(it.quantidade), price: money(it.valor_unitario) })),
+        total: money(order.valor_total), observations: order.observacao,
+      };
+      await deliverOrderPdfFile(buildOrderPdfFile(source, storeName || ''), mode);
+    } catch (e: any) {
+      toast.error(e?.message || 'Não foi possível gerar o PDF');
+    } finally {
+      setPdfBusy(false);
+    }
+  };
   return (
     <Dialog open={!!order} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
@@ -248,16 +303,22 @@ function OrderDetail({ order, onClose, cloneStore }: { order: any | null; onClos
               <p><b>Total:</b> {formatCurrency(Number(order.valor_total))}</p>
               {Number(order.valor_faturado) > 0 && <p><b>Faturado:</b> {formatCurrency(Number(order.valor_faturado))}</p>}
             </div>
-            {cloneStore && order.status !== 'C' && (
-              <div className="flex justify-end">
+            <StockLogLink log={mpz?.stock_log} label={`ERP ${order.codigo_importacao || order.codigo}`} />
+            <div className="flex flex-wrap justify-end gap-2">
+              {shown.length > 0 && (<>
+                <Button size="sm" variant="secondary" disabled={pdfBusy} onClick={() => pdf('preview')}><Eye className="mr-1 h-4 w-4" /> Ver PDF</Button>
+                <Button size="sm" variant="outline" disabled={pdfBusy} onClick={() => pdf('download')}><FileDown className="mr-1 h-4 w-4" /> Baixar PDF</Button>
+              </>)}
+              {cloneStore && order.status !== 'C' && (
                 <Button size="sm" variant="outline" disabled={busy || isLoading}
                   onClick={() => clone({ customerCode: order.cliente_codigo, erpOrder: order, erpItems: items }, onClose)}>
                   {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Copy className="mr-1 h-4 w-4" />} Clonar
                 </Button>
-              </div>
-            )}
+              )}
+            </div>
             {order.observacao && <p className="rounded bg-muted p-2 text-xs">{order.observacao}</p>}
-            {isLoading ? <Loader2 className="mx-auto h-5 w-5 animate-spin" /> : items.length === 0 ? (
+            {fromMpz && <p className="text-xs text-muted-foreground">Itens do pedido #{mpz.order_number} feito no MPZ. As quantidades faturadas aparecem quando o ERP enviar os itens.</p>}
+            {loadingItems ? <Loader2 className="mx-auto h-5 w-5 animate-spin" /> : shown.length === 0 ? (
               <p className="py-4 text-center text-sm text-muted-foreground">Itens ainda não sincronizados.</p>
             ) : (
               <div className="overflow-x-auto">
@@ -266,10 +327,10 @@ function OrderDetail({ order, onClose, cloneStore }: { order: any | null; onClos
                     <th className="p-1">Código</th><th className="p-1">Produto</th><th className="p-1 text-right">Qtd</th>
                     <th className="p-1 text-right">Fat.</th><th className="p-1 text-right">Unit.</th><th className="p-1 text-right">Total</th>
                   </tr></thead>
-                  <tbody>{items.map((it: any) => (
+                  <tbody>{shown.map((it: any) => (
                     <tr key={it.id} className="border-b">
                       <td className="p-1">{it.produto_codigo}</td><td className="p-1">{it.produto_descricao || ''}</td>
-                      <td className="p-1 text-right">{Number(it.quantidade)}</td><td className="p-1 text-right">{Number(it.quantidade_faturada)}</td>
+                      <td className="p-1 text-right">{Number(it.quantidade)}</td><td className="p-1 text-right">{it.quantidade_faturada == null ? '—' : Number(it.quantidade_faturada)}</td>
                       <td className="p-1 text-right">{formatCurrency(Number(it.valor_unitario))}</td>
                       <td className="p-1 text-right">{formatCurrency(Number(it.valor_total))}</td>
                     </tr>

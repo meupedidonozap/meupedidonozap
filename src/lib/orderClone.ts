@@ -23,6 +23,10 @@ export function buildCloneItems(lines: CloneLine[], products: Product[], table: 
   const items: CartItem[] = [];
   const skipped: string[] = [];
   const outOfStock: string[] = [];
+  /** Mesmos itens de fora, com a quantidade pedida e o motivo, para o Log do pedido. */
+  const dropped: { code: string; name: string; quantity: number; reason: 'unavailable' | 'stock' }[] = [];
+  const drop = (line: CloneLine, label: string, quantity: number, reason: 'unavailable' | 'stock', product?: Product | null) =>
+    dropped.push({ code: String(product?.code || line.code || line.source?.code || '').trim(), name: String(line.source?.name || product?.name || label).trim(), quantity, reason });
   for (const line of lines || []) {
     const quantity = Number(line.quantity);
     const label = String(line.code || line.source?.code || line.source?.name || '').trim() || 'item sem código';
@@ -30,13 +34,13 @@ export function buildCloneItems(lines: CloneLine[], products: Product[], table: 
     const product = (line.productId && products.find(p => p.id === line.productId))
       || (line.code && products.find(p => norm(p.code) === norm(line.code)))
       || null;
-    if (!product || !product.isActive) { skipped.push(label); continue; }
+    if (!product || !product.isActive) { skipped.push(label); drop(line, label, quantity, 'unavailable', product); continue; }
     const variantId = line.source?.variantId;
     const variant = variantId ? (product.variants || []).find(v => v.id === variantId) : undefined;
-    if ((variantId && !variant) || (!variantId && product.hasVariants)) { skipped.push(label); continue; }
+    if ((variantId && !variant) || (!variantId && product.hasVariants)) { skipped.push(label); drop(line, label, quantity, 'unavailable', product); continue; }
     const price = variant ? getVariantPriceOrNull(variant, table) : getProductPriceOrNull(product, table);
-    if (price == null) { skipped.push(label); continue; }
-    if (!hasStock(product, variant, stockEnabled)) { outOfStock.push(label); continue; }
+    if (price == null) { skipped.push(label); drop(line, label, quantity, 'unavailable', product); continue; }
+    if (!hasStock(product, variant, stockEnabled)) { outOfStock.push(label); drop(line, label, quantity, 'stock', product); continue; }
     items.push({
       ...(line.source || {}),
       productId: product.id,
@@ -51,5 +55,5 @@ export function buildCloneItems(lines: CloneLine[], products: Product[], table: 
       discountPercent: undefined,
     });
   }
-  return { items, skipped, outOfStock };
+  return { items, skipped, outOfStock, dropped };
 }

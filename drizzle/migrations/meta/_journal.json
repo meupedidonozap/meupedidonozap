@@ -568,6 +568,13 @@
       "when": 1796306697888,
       "tag": "0080_customer_frete_redespacho",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796315948093,
+      "tag": "0081_orders_stock_log",
+      "breakpoints": true
     }
   ]
 }

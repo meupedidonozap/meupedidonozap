@@ -1,6 +1,7 @@
 import { computeGroupDiscounts } from '@/lib/groupDiscounts';
 import { customerDiscountsBlocked } from '@/lib/customerDiscountPolicy';
 import { reportOrderPriceIssues } from '@/lib/orderPriceIssues';
+import { addPendingStockLog, removalReason, stockLogEntries } from '@/lib/stockLog';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { effectiveMinOrder } from '@/lib/minOrder';
 import { useState, useMemo, useEffect } from 'react';
@@ -235,7 +236,9 @@ export default function ProductStorePage() {
       return;
     }
     invalid.forEach(item => removeItem(item.productId, item.variantId));
-    if (!reportOrderPriceIssues({ items: invalid, table: activePriceTable, title: 'Produtos indisponíveis', description: 'Estes itens não estão mais disponíveis no catálogo para a tabela selecionada e foram removidos do carrinho.' }, store?.slug)) toast.warning('Alguns itens não estão disponíveis para a sua tabela de preço e foram removidos.');
+    const reasonOf = (item: any) => removalReason(item, allProducts as any, activePriceTable, stockEnabled);
+    if (store?.slug === 'dicolore' && cart.storeId) addPendingStockLog(cart.storeId, stockLogEntries(invalid, reasonOf, 'Carrinho'));
+    if (!reportOrderPriceIssues({ items: invalid.map(i => ({ ...i, reason: reasonOf(i) })), table: activePriceTable, removal: true, title: 'Itens removidos do carrinho', description: 'Estes itens não estão mais disponíveis para venda e foram removidos do carrinho. A lista fica guardada no Log do pedido.' }, store?.slug)) toast.warning('Alguns itens não estão disponíveis para a sua tabela de preço e foram removidos.');
   }, [purchasableProducts, allProducts, cart.items, removeItem, revalidatePrices, store?.slug, profileLoading, seller.accessError]);
 
   const handleAddToCart = (product: Product, variant?: { color?: string; size?: string }) => {

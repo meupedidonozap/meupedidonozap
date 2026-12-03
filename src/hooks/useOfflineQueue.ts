@@ -39,6 +39,7 @@ async function sendOne(item: QueuedOrder): Promise<void> {
     user_id: userId,
     origem: order.origem || 'web',
     client_order_id: item.id,
+    ...((order as any).stockLog?.length ? { stock_log: (order as any).stockLog } : {}),
   });
   if (error) {
     // 23505 = violação de unicidade → pedido já existe no servidor

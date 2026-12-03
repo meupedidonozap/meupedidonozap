@@ -31,7 +31,7 @@ describe('clonar pedido', () => {
   });
 
   it('ignora linhas sem quantidade', () => {
-    expect(buildCloneItems([{ code: 'A1', quantity: 0 }], [product()], 4)).toEqual({ items: [], skipped: [], outOfStock: [] });
+    expect(buildCloneItems([{ code: 'A1', quantity: 0 }], [product()], 4)).toEqual({ items: [], skipped: [], outOfStock: [], dropped: [] });
   });
 
   it('com controle de estoque, produto sem saldo hoje fica de fora e é avisado à parte', () => {
