@@ -249,7 +249,7 @@ function StoreAdminContent({ activeTab, setActiveTab }: { activeTab: string; set
     const first = (data as any)?.results?.[0];
     if (first?.status === 'error') throw new Error(first.erro || 'Falha ao criar acesso');
     // campos que a rotina de importação não trata
-    const extras = { price_table: form.priceTable, transportadora: form.transportadora || null, ie: form.ie || null } as any;
+    const extras = { price_table: form.priceTable, transportadora: form.transportadora || null, transportadora_redespacho: form.transportadoraRedespacho || null, ie: form.ie || null } as any;
     if (params.codigo) {
       await supabase
         .from('customer_profiles')
@@ -608,7 +608,7 @@ function StoreAdminContent({ activeTab, setActiveTab }: { activeTab: string; set
   const [editingCustomer, setEditingCustomer] = useState<any>(null);
   const [creatingCustomer, setCreatingCustomer] = useState(false);
   const [dwForm, setDwForm] = useState<Record<string, string>>({});
-  const [customerForm, setCustomerForm] = useState({ noDiscount: false, name: '', whatsapp: '', address: '', number: '', city: '', uf: '', cep: '', neighborhood: '', complement: '', cpfCnpj: '', sellerCode: '', transportadora: '', ie: '', priceTable: 4 as 1 | 3 | 4 | 8 | 9 | 11, customerCode: '', loginUser: '', loginPassword: '' });
+  const [customerForm, setCustomerForm] = useState({ noDiscount: false, name: '', whatsapp: '', address: '', number: '', city: '', uf: '', cep: '', neighborhood: '', complement: '', cpfCnpj: '', sellerCode: '', transportadora: '', transportadoraRedespacho: '', ie: '', priceTable: 4 as 1 | 3 | 4 | 8 | 9 | 11, customerCode: '', loginUser: '', loginPassword: '' });
   const [downloadOrder, setDownloadOrder] = useState<any>(null);
   const [downloadFormat, setDownloadFormat] = useState<'xml' | 'txt' | 'bling'>('xml');
   const [downloadTelevendas, setDownloadTelevendas] = useState(false);
@@ -3446,7 +3446,7 @@ function StoreAdminContent({ activeTab, setActiveTab }: { activeTab: string; set
                 )}
                 <Button size="sm" onClick={() => {
                   setCreatingCustomer(true);
-                  setCustomerForm({ noDiscount: false, name: '', whatsapp: '', address: '', number: '', city: '', uf: '', cep: '', neighborhood: '', complement: '', cpfCnpj: '', sellerCode: '', transportadora: '', ie: '', priceTable: resolveStorePriceTable(store?.slug), customerCode: '', loginUser: '', loginPassword: '' });
+                  setCustomerForm({ noDiscount: false, name: '', whatsapp: '', address: '', number: '', city: '', uf: '', cep: '', neighborhood: '', complement: '', cpfCnpj: '', sellerCode: '', transportadora: '', transportadoraRedespacho: '', ie: '', priceTable: resolveStorePriceTable(store?.slug), customerCode: '', loginUser: '', loginPassword: '' });
                 }}>
                   <Plus className="mr-2 h-4 w-4" /> Novo Cliente
                 </Button>
@@ -3538,6 +3538,7 @@ function StoreAdminContent({ activeTab, setActiveTab }: { activeTab: string; set
                               cpfCnpj: cp.cpfCnpj || '',
                               sellerCode: (cp as any).sellerCode || '',
                               transportadora: (cp as any).transportadora || '',
+                              transportadoraRedespacho: (cp as any).transportadoraRedespacho || '',
                               ie: (cp as any).ie || '',
                               priceTable: resolveStorePriceTable(store?.slug, (cp as any).priceTable),
                               customerCode: (cp as any).customerCode || '',
@@ -3656,6 +3657,7 @@ function StoreAdminContent({ activeTab, setActiveTab }: { activeTab: string; set
                       </p>
                     </div>
                     <div className="grid gap-1"><Label className="text-sm">Transportadora</Label><Input value={customerForm.transportadora} onChange={e => setCustomerForm(f => ({ ...f, transportadora: e.target.value }))} placeholder="Nome da transportadora" /></div>
+                    <div className="grid gap-1"><Label className="text-sm">Transportadora de Redespacho</Label><Input value={customerForm.transportadoraRedespacho} onChange={e => setCustomerForm(f => ({ ...f, transportadoraRedespacho: e.target.value }))} placeholder="Código da transportadora de redespacho" /></div>
                     <div className="grid gap-1"><Label className="text-sm">Inscrição Estadual</Label><Input value={customerForm.ie} onChange={e => setCustomerForm(f => ({ ...f, ie: e.target.value }))} placeholder="IE ou ISENTO" /></div>
                     <DwCustomerFields value={dwForm} onChange={setDwForm} />
                     <div className="grid gap-2 pt-2 border-t">
@@ -3781,6 +3783,7 @@ function StoreAdminContent({ activeTab, setActiveTab }: { activeTab: string; set
                   <div className="grid grid-cols-2 gap-2">
                     <div className="grid gap-1"><Label className="text-sm">Código Vendedor</Label><Input value={customerForm.sellerCode} onChange={e => setCustomerForm(f => ({ ...f, sellerCode: e.target.value }))} placeholder="Ex.: 4" /></div>
                     <div className="grid gap-1"><Label className="text-sm">Transportadora</Label><Input value={customerForm.transportadora} onChange={e => setCustomerForm(f => ({ ...f, transportadora: e.target.value }))} placeholder="Nome da transportadora" /></div>
+                    <div className="grid gap-1"><Label className="text-sm">Transportadora de Redespacho</Label><Input value={customerForm.transportadoraRedespacho} onChange={e => setCustomerForm(f => ({ ...f, transportadoraRedespacho: e.target.value }))} placeholder="Código da transportadora de redespacho" /></div>
                     <div className="grid gap-1"><Label className="text-sm">Inscrição Estadual</Label><Input value={customerForm.ie} onChange={e => setCustomerForm(f => ({ ...f, ie: e.target.value }))} placeholder="IE ou ISENTO" /></div>
                   </div>
                   <div className="grid gap-1">

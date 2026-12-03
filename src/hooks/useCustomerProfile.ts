@@ -22,6 +22,7 @@ export interface CustomerProfile {
   sellerCode?: string;
   customerCode?: string;
   transportadora?: string;
+  transportadoraRedespacho?: string;
   ie?: string;
   paymentFormaCodigo?: string;
   paymentCondicaoCodigo?: string;
@@ -48,6 +49,7 @@ export function mapProfile(row: any): CustomerProfile {
     sellerCode: row.seller_code || '',
     customerCode: row.customer_code || '',
     transportadora: row.transportadora || '',
+    transportadoraRedespacho: row.transportadora_redespacho || '',
     ie: row.ie || '',
     paymentFormaCodigo: row.forma_pagamento_codigo || '',
     paymentCondicaoCodigo: row.condicao_pagamento_codigo || '',

@@ -26,7 +26,7 @@ const ClienteConf = z.object({
   erro: z.string().max(1000).optional(),
   nome: opt(200), ie: opt(30), cep: opt(10), uf: opt(2), cidade: opt(100), bairro: opt(100),
   endereco: opt(200), numero: opt(20), complemento: opt(100), whatsapp: opt(20),
-  vendedor_codigo: opt(20), transportadora: opt(100),
+  vendedor_codigo: opt(20), transportadora: opt(100), transportadora_redespacho: opt(100),
   tabela_preco: z.number().int().min(0).max(99).optional().nullable(),
 }).refine((v) => v.codigo_erp || v.erro, { message: "informe codigo_erp ou erro" });
 
@@ -134,7 +134,8 @@ Deno.serve(async (req) => {
         const map: [keyof typeof c, string][] = [["nome", "name"], ["ie", "ie"], ["cep", "cep"], ["uf", "uf"],
           ["cidade", "city"], ["bairro", "neighborhood"], ["endereco", "address"], ["numero", "number"],
           ["complemento", "complement"], ["whatsapp", "whatsapp"], ["vendedor_codigo", "seller_code"],
-          ["transportadora", "transportadora"], ["tabela_preco", "price_table"]];
+          ["transportadora", "transportadora"],
+          ["transportadora_redespacho", "transportadora_redespacho"], ["tabela_preco", "price_table"]];
         for (const [from, to] of map) if (c[from] != null && c[from] !== "") patch[to] = c[from];
         const { error } = await admin.from("customer_profiles").update(patch).eq("id", c.id_mpz);
         if (error) falhas.push({ id_mpz: c.id_mpz, erro: error.message }); else atualizados.push(c.id_mpz);

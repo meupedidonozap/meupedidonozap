@@ -407,6 +407,8 @@ export interface CustomerInfo {
   sellerCode?: string;
   ie?: string;
   transportadora?: string;
+  /** Código ERP da transportadora de redespacho (ve001a.cliredcod). */
+  transportadoraRedespacho?: string;
   sellerUserName?: string;
   /** Pedido digitado por televendas (marca <pedidoTelevendas> no XML). */
   isTelevendas?: boolean;

@@ -802,6 +802,7 @@ export default function CheckoutPage() {
             customerCode: (customerProfile as any)?.customerCode || undefined,
             ie: (customerProfile as any)?.ie || undefined,
             transportadora: (customerProfile as any)?.transportadora || undefined,
+            transportadoraRedespacho: (customerProfile as any)?.transportadoraRedespacho || undefined,
           } : {}),
           ...(user?.email ? { createdByUserEmail: user.email } : {}),
           ...(seller.sellerName ? {
@@ -825,6 +826,7 @@ export default function CheckoutPage() {
             sellerCode: selectedCustomer?.sellerCode || undefined,
             ie: selectedCustomer?.ie || undefined,
             transportadora: selectedCustomer?.transportadora || undefined,
+            transportadoraRedespacho: selectedCustomer?.transportadoraRedespacho || undefined,
             sellerUserName: seller.sellerName || undefined,
           } : {}),
           ...(dicolore ? {

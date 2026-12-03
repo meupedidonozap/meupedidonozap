@@ -61,6 +61,7 @@ export function toDwCliente(c: any) {
     tabela_preco_codigo: c.price_table == null ? "" : String(c.price_table),
     condicao_pagamento_codigo: s(c.condicao_pagamento_codigo),
     transportadora_codigo: s(c.transportadora),
+    transportadora_redespacho_codigo: s(c.transportadora_redespacho),
     frete_codigo: normalizeFrete(c.frete_codigo),
     total_limite_credito: c.total_limite_credito == null ? null : Number(c.total_limite_credito),
     grupo_tributario_codigo: s(c.grupo_tributario_codigo),

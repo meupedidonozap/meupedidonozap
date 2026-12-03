@@ -990,6 +990,7 @@ export type Database = {
           tipo: string | null
           total_limite_credito: number | null
           transportadora: string | null
+          transportadora_redespacho: string | null
           uf: string
           updated_at: string
           user_id: string | null
@@ -1059,6 +1060,7 @@ export type Database = {
           tipo?: string | null
           total_limite_credito?: number | null
           transportadora?: string | null
+          transportadora_redespacho?: string | null
           uf?: string
           updated_at?: string
           user_id?: string | null
@@ -1127,6 +1129,7 @@ export type Database = {
           tipo?: string | null
           total_limite_credito?: number | null
           transportadora?: string | null
+          transportadora_redespacho?: string | null
           uf?: string
           updated_at?: string
           user_id?: string | null

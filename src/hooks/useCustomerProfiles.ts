@@ -26,6 +26,7 @@ function mapProfile(row: any): CustomerProfile & { isActive: boolean; approvalSt
     approvalStatus: (row.approval_status || 'approved') as string,
     customerCode: row.customer_code || '',
     transportadora: row.transportadora || '',
+    transportadoraRedespacho: row.transportadora_redespacho || '',
     ie: row.ie || '',
     nomeFantasia: row.nome_fantasia || '',
     fisicaJuridica: row.fisica_juridica || '',
@@ -38,7 +39,7 @@ function mapProfile(row: any): CustomerProfile & { isActive: boolean; approvalSt
 }
 
 // Lista leve: lojas com milhares de clientes (DiColore) travavam ao baixar todas as colunas.
-const LIST_COLUMNS = 'id,user_id,store_id,name,cpf_cnpj,whatsapp,cep,uf,city,neighborhood,address,number,complement,seller_code,is_active,approval_status,customer_code,transportadora,ie,price_table,forma_pagamento_codigo,condicao_pagamento_codigo,no_discount,nome_fantasia,fisica_juridica';
+const LIST_COLUMNS = 'id,user_id,store_id,name,cpf_cnpj,whatsapp,cep,uf,city,neighborhood,address,number,complement,seller_code,is_active,approval_status,customer_code,transportadora,transportadora_redespacho,ie,price_table,forma_pagamento_codigo,condicao_pagamento_codigo,no_discount,nome_fantasia,fisica_juridica';
 
 /**
  * sellerCodes: carteira filtrada no banco (vendedor não baixa os clientes dos demais).
@@ -93,6 +94,7 @@ export function useCreateCustomerProfileAdmin() {
       cpfCnpj?: string;
       sellerCode?: string;
       transportadora?: string;
+      transportadoraRedespacho?: string;
       ie?: string;
       priceTable?: 1 | 3 | 4 | 8 | 9 | 11;
       customerCode?: string;
@@ -120,6 +122,7 @@ export function useCreateCustomerProfileAdmin() {
           cpf_cnpj: params.cpfCnpj || '',
           seller_code: params.sellerCode || '',
           transportadora: params.transportadora || null,
+          transportadora_redespacho: params.transportadoraRedespacho || null,
           ie: params.ie || null,
           price_table: params.priceTable ?? 4,
           customer_code: params.customerCode?.trim() || '',
@@ -154,6 +157,7 @@ export function useUpdateCustomerProfileAdmin() {
       cpfCnpj?: string;
       sellerCode?: string;
       transportadora?: string;
+      transportadoraRedespacho?: string;
       ie?: string;
       priceTable?: 1 | 3 | 4 | 8 | 9 | 11;
       customerCode?: string;
@@ -174,6 +178,7 @@ export function useUpdateCustomerProfileAdmin() {
       if (params.cpfCnpj !== undefined) update.cpf_cnpj = params.cpfCnpj;
       if (params.sellerCode !== undefined) update.seller_code = params.sellerCode;
       if (params.transportadora !== undefined) update.transportadora = params.transportadora || null;
+      if (params.transportadoraRedespacho !== undefined) update.transportadora_redespacho = params.transportadoraRedespacho || null;
       if (params.ie !== undefined) update.ie = params.ie || null;
       if (params.priceTable !== undefined) update.price_table = params.priceTable;
       if (params.customerCode !== undefined) update.customer_code = params.customerCode.trim();

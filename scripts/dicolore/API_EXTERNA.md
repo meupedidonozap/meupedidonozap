@@ -42,13 +42,13 @@ Resposta: { "clientes": [ { "id_mpz", "codigo", "vendedor_codigo", "razao_social
   "endereco_entrega_cidade", "endereco_entrega_uf", "municipio_entrega__codigo_ibge",
   "estado_entrega__codigo_ibge", "data_cadastro", "observacao", "status", "cliente_grupo_codigo",
   "cliente_classificacao_codigo", "regiao_venda_codigo", "tabela_preco_codigo",
-  "condicao_pagamento_codigo", "transportadora_codigo", "frete_codigo" ("0" = CIF, "1" = FOB, igual ao clifrepag),
+  "condicao_pagamento_codigo", "transportadora_codigo", "transportadora_redespacho_codigo", "frete_codigo" ("0" = CIF, "1" = FOB, igual ao clifrepag),
   "total_limite_credito", "grupo_tributario_codigo", "regime_tributario", "forma_pagamento_codigo",
   "cnae", "latitude", "longitude", "isento_ipi", "isento_st", "isento_icms",
   "situacao_mpz", "ultimo_erro", "criado_em" } ] }
 Mapeamento ERP (ve001a): codigo=clicod/clicodext, vendedor_codigo=clirepcod, razao_social=clirazsoc,
 nome_fantasia=clinomfan, cnpj=clicgccpf, inscricao_estadual=cliinsest, fisica_juridica=clipes,
-tabela_preco_codigo=clitabpre, condicao_pagamento_codigo=clitvecod, transportadora_codigo=clitracod,
+tabela_preco_codigo=clitabpre, condicao_pagamento_codigo=clitvecod, transportadora_codigo=clitracod, transportadora_redespacho_codigo=cliredcod,
 frete_codigo=clifrepag, forma_pagamento_codigo=clicobcod, regiao_venda_codigo=cliregcod,
 cliente_grupo_codigo=grempcod, cliente_classificacao_codigo=cliclassi, grupo_tributario_codigo=clinatcod,
 regime_tributario=cliregtri, cnae=clicnae, email_nfe=cliemanfe, suframa=clisuf, total_limite_credito=clilimcre.
@@ -60,10 +60,13 @@ GET /clientes/codigo/92751  ->  { "cliente": { ...mesmos campos acima... } }
 ## Pedidos: tipo de frete
 Cada pedido em GET /pedidos traz "tipo_frete": "0" (CIF) | "1" (FOB) | null — mesmo código do clifrepag, gravar em pe001.pedfrepag (vem do cadastro do cliente).
 
+## Pedidos: transportadora de redespacho
+Cada pedido em GET /pedidos traz "transportadora_redespacho": "<código>" | null — mesmo código do ve001a.cliredcod (vem do cadastro do cliente); gravar no campo de redespacho do pedido no ERP.
+
 ## 4. Devolver o código ERP do cliente
 POST /clientes/confirmar
 { "id_mpz": "<id>", "codigo_erp": "93001", "nome": "...", "ie": "...", "vendedor_codigo": "12",
-  "tabela_preco": 1, "transportadora": "..." }
+  "tabela_preco": 1, "transportadora": "...", "transportadora_redespacho": "..." }
 Campos de dados são opcionais (só os enviados são atualizados).
 Com erro: { "id_mpz": "<id>", "erro": "motivo" }  (cliente continua na lista)
 Resposta: { "ok": true, "atualizados": [...], "falhas": [ { "id_mpz", "erro" } ] }

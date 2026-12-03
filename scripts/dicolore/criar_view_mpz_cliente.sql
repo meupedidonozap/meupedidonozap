@@ -38,6 +38,7 @@ CREATE OR REPLACE VIEW public.mpz_cliente AS
     c.clitvecod::character varying(60)                                   AS condicao_pagamento_codigo,
     c.clicobcod::character varying(60)                                   AS forma_pagamento_codigo,
     c.clitracod::character varying(60)                                   AS transportadora_codigo,
+    NULLIF(NULLIF(btrim(c.cliredcod::text), ''), '0')::character varying(60) AS transportadora_redespacho_codigo,
     c.clifrepag::character varying(60)                                   AS frete_codigo,  -- exato do ERP: 0 = CIF, 1 = FOB
     c.clilimcre::double precision                                        AS total_limite_credito,
     c.clinatcod::character varying(60)                                   AS grupo_tributario_codigo,

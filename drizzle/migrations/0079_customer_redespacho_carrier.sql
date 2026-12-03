@@ -1,0 +1,2 @@
+ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS transportadora_redespacho text;
+COMMENT ON COLUMN public.customer_profiles.transportadora_redespacho IS 'Código da transportadora de redespacho no ERP (ve001a.cliredcod)';

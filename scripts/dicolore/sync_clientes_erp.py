@@ -2,7 +2,7 @@
 Clientes DiColore direto do ERP -> MPZ (sem Google Sheets e sem navegador).
 
 Lê a view public.dw_cliente existente no ERP (inclui frete_codigo
-0 = CIF / 1 = FOB) e envia ao MPZ só os clientes novos ou alterados.
+0 = CIF / 1 = FOB), mais a transportadora de redespacho (ve001a.cliredcod), e envia ao MPZ só os clientes novos ou alterados.
 O envio ERP sincroniza cadastros; não cria nem modifica senhas de acesso.
 
 Uso:
@@ -92,6 +92,9 @@ SYNC_TOKEN = _env("TITLES_SYNC_TOKEN", "MPZ_SYNC_TOKEN")
 STORE_SLUG = _env("STORE_SLUG", padrao="dicolore")
 VIEW = "public.dw_cliente"
 VIEW_LOCAL = "public.vw_mpz_clientes"  # traz cidade (ve026.cidnom) e UF (cliest) em texto
+# Transportadora de redespacho do cliente (ve001a.cliredcod); a dw_cliente não traz este campo.
+SQL_REDESPACHO = "SELECT clicod::text AS clicod, clicodext::text AS clicodext, cliredcod::text AS cliredcod FROM ve001a"
+CAMPO_REDESPACHO = "transportadora_redespacho_codigo"
 INTERVALO = int(_env("MONITOR_INTERVALO_CLIENTES_ERP", padrao="180"))
 LOTE = 250
 TENTATIVAS = 3
@@ -122,7 +125,34 @@ def ler_clientes():
             con.rollback()
             log(f"Aviso: {VIEW_LOCAL} indisponível; cidade/UF serão resolvidas pelo CEP.")
             locais = {}
-    return [_com_localidade(c, locais) for c in clientes]
+        try:
+            cur.execute(SQL_REDESPACHO)
+            redespachos = _mapa_redespacho(cur.fetchall())
+        except Exception:
+            con.rollback()
+            log("Aviso: sem leitura de ve001a.cliredcod; redespacho não será alterado no MPZ.")
+            redespachos = None
+    return [_com_redespacho(_com_localidade(c, locais), redespachos) for c in clientes]
+
+
+def _mapa_redespacho(linhas):
+    # Código interno (clicod) tem prioridade sobre o código externo (clicodext).
+    mapa = {}
+    for chave in ("clicodext", "clicod"):
+        for r in linhas:
+            cod = _txt(r.get(chave))
+            if cod:
+                red = _txt(r.get("cliredcod"))
+                mapa[cod] = "" if red == "0" else red
+    return mapa
+
+
+def _com_redespacho(r, redespachos):
+    # None = leitura indisponível: campo fica fora do envio e o MPZ preserva o valor atual.
+    if redespachos is None or r.get(CAMPO_REDESPACHO):
+        return r
+    r[CAMPO_REDESPACHO] = redespachos.get(r.get("codigo_importacao", "")) or redespachos.get(r.get("codigo", ""), "")
+    return r
 
 
 def _com_localidade(r, locais):

@@ -132,6 +132,7 @@ export default function CustomerFileDialog({ customer, storeId, onClose, onEdit 
           <Row l="Condição de pagamento" v={txt(c.condicao_pagamento_codigo)} />
           <Row l="Forma de pagamento" v={txt(c.forma_pagamento_codigo)} />
           <Row l="Transportadora" v={txt(c.transportadora)} />
+          <Row l="Transportadora de redespacho" v={txt(c.transportadora_redespacho)} />
           <Row l="Frete" v={frete} />
           <Row l="Limite de crédito" v={c.total_limite_credito != null ? brl(Number(c.total_limite_credito)) : ''} />
           <Row l="Última compra" v={dateBr(c.data_ultima_compra)} />

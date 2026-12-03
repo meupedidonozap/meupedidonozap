@@ -65,6 +65,19 @@ class CustomerSyncTests(unittest.TestCase):
         self.assertNotEqual(self.sync._hash(dict(base)),
                             self.sync._hash(self.sync._com_localidade(dict(base), {"1": ("Joinville", "SC")})))
 
+    def test_redespacho_comes_from_ve001a_by_customer_code(self):
+        mapa = self.sync._mapa_redespacho([
+            {"clicod": "90315", "clicodext": "", "cliredcod": "171"},
+            {"clicod": "90316", "clicodext": "", "cliredcod": "0"}])
+        com = self.sync._com_redespacho({"codigo": "90315", "codigo_importacao": "90315"}, mapa)
+        sem = self.sync._com_redespacho({"codigo": "90316", "codigo_importacao": "90316"}, mapa)
+        self.assertEqual(com["transportadora_redespacho_codigo"], "171")
+        self.assertEqual(sem["transportadora_redespacho_codigo"], "")
+
+    def test_redespacho_is_omitted_when_ve001a_cannot_be_read(self):
+        r = self.sync._com_redespacho({"codigo": "90315", "codigo_importacao": "90315"}, None)
+        self.assertNotIn("transportadora_redespacho_codigo", r)
+
     def test_monitor_interval_remains_three_minutes(self):
         self.assertEqual(self.sync.INTERVALO, 180)
 

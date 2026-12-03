@@ -351,3 +351,9 @@
 - [x] Pedido transmitido que sumiu da view do ERP é cancelado no MPZ (carência de 30 min, nunca se faturado)
 - [x] Some de Vendas > Pedidos e do histórico do cliente; administrador ainda o vê como Cancelado
 - [ ] Disponibilizar no site — depende de publicação pelo usuário
+
+## DiColore: transportadora de redespacho
+- [x] Campo no cadastro do cliente (painel e ficha), vindo do ERP (ve001a.cliredcod) pelo monitor de clientes
+- [x] Enviado no pedido (transportadora_redespacho) e no cadastro DW (transportadora_redespacho_codigo)
+- [ ] Substituir sync_clientes_erp.py no servidor do ERP e liberar leitura da ve001a — depende do usuário
+- [ ] Integrador que grava o pedido no ERP precisa ler o novo campo — depende do responsável pelo integrador
