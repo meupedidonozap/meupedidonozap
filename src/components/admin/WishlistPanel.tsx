@@ -41,9 +41,12 @@ export function WishlistPanel({ storeId, slug }: { storeId: string; slug: string
     qc.invalidateQueries({ queryKey: ['product-wishlist', storeId] });
   };
   const sendPush = async (r: any) => {
-    const { data, error } = await supabase.functions.invoke('notify-wishlist', { body: { product_id: r.product_id } });
+    const { data, error } = await supabase.functions.invoke('notify-wishlist', { body: { product_id: r.product_id, wish_id: r.id } });
     if (error) { toast.error('Falha ao enviar notificação.'); return; }
-    toast.success((data as any)?.reason === 'sem estoque' ? 'Produto ainda sem estoque.' : `Notificações enviadas: ${(data as any)?.sent ?? 0}`);
+    const res = (data || {}) as any;
+    if (res.reason === 'sem estoque') toast.info('Produto ainda sem estoque.');
+    else if (res.sent > 0) toast.success(`Notificação entregue a ${res.sent} ${res.sent === 1 ? 'aparelho' : 'aparelhos'} de ${r.customer_name || 'cliente'}.`);
+    else toast.warning(`${r.customer_name || 'Este cliente'} ainda não ativou as notificações em nenhum aparelho. Nada foi enviado: avise pelo WhatsApp.`, { duration: 10000 });
     qc.invalidateQueries({ queryKey: ['product-wishlist', storeId] });
   };
   const remove = async (id: string) => {

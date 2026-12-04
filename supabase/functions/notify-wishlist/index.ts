@@ -26,8 +26,19 @@ Deno.serve(async (req) => {
     if (!product || !product.is_active || Number(product.stock) <= 0) return json({ ok: true, sent: 0, reason: "sem estoque" });
     const { data: store } = await sb.from("stores").select("slug").eq("id", product.store_id).maybeSingle();
 
-    const { data: wishes } = await sb.from("product_wishlist")
-      .select("id, user_id, customer_profile_id").eq("product_id", productId).is("push_notified_at", null);
+    // Reenvio manual de um pedido específico (sino do painel): exige equipe da loja; o envio automático só pega os ainda não avisados.
+    const wishId = body?.wish_id == null ? "" : String(body.wish_id);
+    if (wishId && !/^[0-9a-f-]{36}$/i.test(wishId)) return json({ error: "wish_id inválido" }, 400);
+    if (wishId) {
+      const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+      const { data: auth } = await sb.auth.getUser(token);
+      const uid = auth?.user?.id;
+      const { data: allowed } = uid ? await sb.rpc("has_any_store_access", { _user_id: uid, _store_id: product.store_id }) : { data: false };
+      if (!allowed) return json({ error: "Não autorizado" }, 403);
+    }
+    let wq = sb.from("product_wishlist").select("id, user_id, customer_profile_id").eq("product_id", productId);
+    wq = wishId ? wq.eq("id", wishId) : wq.is("push_notified_at", null);
+    const { data: wishes } = await wq;
     if (!wishes?.length) return json({ ok: true, sent: 0 });
 
     const profileIds = wishes.map((w: any) => w.customer_profile_id).filter(Boolean);
@@ -52,15 +63,17 @@ Deno.serve(async (req) => {
     let sent = 0; const dead: string[] = []; const notified: string[] = [];
     for (const w of wishes) {
       const mine = subs.filter((s) => (w.customer_profile_id && s.customer_profile_id === w.customer_profile_id) || (w.user_id && s.user_id === w.user_id));
+      let delivered = 0;
       for (const s of mine) {
-        try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload); sent++; }
+        try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload); sent++; delivered++; }
         catch (e: any) { if (e?.statusCode === 404 || e?.statusCode === 410) dead.push(s.id); }
       }
-      notified.push(w.id);
+      // Só conta como avisado quem recebeu em pelo menos um aparelho; os demais seguem pendentes.
+      if (delivered > 0) notified.push(w.id);
     }
     if (notified.length) await sb.from("product_wishlist").update({ push_notified_at: new Date().toISOString() }).in("id", notified);
     if (dead.length) await sb.from("push_subscriptions").update({ is_active: false }).in("id", dead);
-    return json({ ok: true, sent, requests: notified.length });
+    return json({ ok: true, sent, requests: wishes.length, notified: notified.length });
   } catch (err) {
     console.error("notify-wishlist error", err);
     return json({ error: String(err) }, 500);

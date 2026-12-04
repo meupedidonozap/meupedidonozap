@@ -1,1 +1,1 @@
-{"stores": ["dicolore"], "release": "2026-12-04-log-somente-recalculo", "message": "O \"Log do pedido\" agora aparece só quando o sistema removeu ou diminuiu itens ao recalcular um pedido salvo durante a edição."}
+{"stores": ["dicolore"], "release": "2026-12-04-ativar-notificacoes", "message": "Clientes agora recebem o pedido para ativar as notificações e um atalho \"Ativar avisos\" no topo da loja; o Log do pedido aparece só quando o sistema removeu ou diminuiu itens na edição."}

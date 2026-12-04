@@ -1,6 +1,7 @@
 import { computeGroupDiscounts } from '@/lib/groupDiscounts';
 import { customerDiscountsBlocked } from '@/lib/customerDiscountPolicy';
 import { reportOrderPriceIssues } from '@/lib/orderPriceIssues';
+import CustomerPushShortcut from '@/components/CustomerPushShortcut';
 import { addPendingStockLog, removalReason, stockLogEntries, stockLogNote } from '@/lib/stockLog';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { effectiveMinOrder } from '@/lib/minOrder';
@@ -432,6 +433,7 @@ export default function ProductStorePage() {
             </SheetContent>
           </Sheet>
           <ThemeToggle />
+          {store.slug === 'dicolore' && user && customerProfile && !seller.isStaff && !isSellerMode && <CustomerPushShortcut storeId={store.id} userId={user.id} />}
           {store.slug === 'dicolore' && techMaterials.some(m => m.isActive) && (
             <Button variant="outline" size="sm" asChild className="h-9 rounded-full px-3">
               <Link to={`/${store.slug}/material-tecnico`}>{materialLabel(store.settings)}</Link>
