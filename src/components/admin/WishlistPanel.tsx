@@ -12,7 +12,8 @@ export function buildWishlistMessage(productName: string) {
   return `Olá, o produto "${productName}" que você queria já está disponível para compra.`;
 }
 
-export function WishlistPanel({ storeId, slug }: { storeId: string; slug: string }) {
+// portfolioOnly: o banco já devolve só os pedidos da carteira de quem acessa; aqui muda apenas o texto e esconde a exclusão (restrita ao administrador).
+export function WishlistPanel({ storeId, slug, portfolioOnly = false }: { storeId: string; slug: string; portfolioOnly?: boolean }) {
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const { data: rows = [], isLoading } = useQuery({
@@ -58,11 +59,14 @@ export function WishlistPanel({ storeId, slug }: { storeId: string; slug: string
 
   return (
     <Card>
-      <CardHeader><CardTitle>Lista de Desejos ({rows.length})</CardTitle></CardHeader>
+      <CardHeader>
+        <CardTitle>Lista de Desejos ({rows.length})</CardTitle>
+        {portfolioOnly && <p className="text-sm text-muted-foreground">Pedidos de aviso dos clientes da sua carteira.</p>}
+      </CardHeader>
       <CardContent className="space-y-3">
         <Input placeholder="Buscar produto ou cliente..." value={search} onChange={e => setSearch(e.target.value)} />
         {isLoading ? <p className="text-sm text-muted-foreground">Carregando...</p> : filtered.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nenhum cliente pediu aviso ainda.</p>
+          <p className="text-sm text-muted-foreground">{portfolioOnly ? 'Nenhum cliente da sua carteira pediu aviso ainda.' : 'Nenhum cliente pediu aviso ainda.'}</p>
         ) : (
           <div className="space-y-2">
             {filtered.map((r: any) => (
@@ -80,7 +84,7 @@ export function WishlistPanel({ storeId, slug }: { storeId: string; slug: string
                 <div className="flex shrink-0 gap-2">
                   <Button size="sm" onClick={() => sendWhats(r)} disabled={!r.whatsapp}><MessageCircle className="mr-1 h-4 w-4" /> WhatsApp</Button>
                   <Button size="sm" variant="outline" onClick={() => sendPush(r)} disabled={r.stock <= 0} title="Enviar notificação"><Bell className="h-4 w-4" /></Button>
-                  <Button size="sm" variant="ghost" onClick={() => remove(r.id)}><Trash2 className="h-4 w-4" /></Button>
+                  {!portfolioOnly && <Button size="sm" variant="ghost" onClick={() => remove(r.id)}><Trash2 className="h-4 w-4" /></Button>}
                 </div>
               </div>
             ))}

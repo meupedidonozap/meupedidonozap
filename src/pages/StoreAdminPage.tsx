@@ -3423,7 +3423,7 @@ function StoreAdminContent({ activeTab, setActiveTab }: { activeTab: string; set
 
           {/* Customers */}
           <TabsContent value="wishlist" className="animate-fade-in">
-            <WishlistPanel storeId={store.id} slug={store.slug} />
+            <WishlistPanel storeId={store.id} slug={store.slug} portfolioOnly={store.slug === 'dicolore' && !isAdmin && (sellerMode.isSeller || sellerMode.isTelevendas)} />
           </TabsContent>
           <TabsContent value="customers" className="animate-fade-in">
             <div className="mb-4 flex items-center justify-between">

@@ -3695,6 +3695,17 @@ export type Database = {
         Args: { _code: string; _store_id: string; _subtotal: number }
         Returns: Json
       }
+      wishlist_in_scope: {
+        Args: {
+          _email: string
+          _profile_id: string
+          _store_id: string
+          _user_id: string
+          _whatsapp: string
+          _wish_user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
       [_ in never]: never

@@ -1,1 +1,1 @@
-{"stores": ["dicolore"], "release": "2026-12-04-ativar-notificacoes", "message": "Clientes agora recebem o pedido para ativar as notificações e um atalho \"Ativar avisos\" no topo da loja; o Log do pedido aparece só quando o sistema removeu ou diminuiu itens na edição."}
+{"stores": ["dicolore"], "release": "2026-12-04-desejos-por-carteira", "message": "A Lista de Desejos agora mostra ao vendedor somente os pedidos de aviso dos clientes da própria carteira."}

@@ -35,6 +35,14 @@ Deno.serve(async (req) => {
       const uid = auth?.user?.id;
       const { data: allowed } = uid ? await sb.rpc("has_any_store_access", { _user_id: uid, _store_id: product.store_id }) : { data: false };
       if (!allowed) return json({ error: "Não autorizado" }, 403);
+      // Vendedor/televendas só reenvia para cliente da própria carteira (mesma regra da leitura da lista).
+      const { data: wish } = await sb.from("product_wishlist").select("store_id, customer_profile_id, user_id, whatsapp, email")
+        .eq("id", wishId).eq("product_id", productId).maybeSingle();
+      const { data: inScope } = wish ? await sb.rpc("wishlist_in_scope", {
+        _user_id: uid, _store_id: wish.store_id, _profile_id: wish.customer_profile_id, _wish_user_id: wish.user_id,
+        _whatsapp: wish.whatsapp, _email: wish.email,
+      }) : { data: false };
+      if (!inScope) return json({ error: "Não autorizado" }, 403);
     }
     let wq = sb.from("product_wishlist").select("id, user_id, customer_profile_id").eq("product_id", productId);
     wq = wishId ? wq.eq("id", wishId) : wq.is("push_notified_at", null);
