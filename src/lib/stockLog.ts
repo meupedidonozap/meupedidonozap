@@ -1,7 +1,8 @@
 import { getProductPriceOrNull, getVariantPriceOrNull, hasStock, type PriceTable } from '@/lib/pricing';
+import { getEditingQuote } from '@/lib/quoteEditing';
 import type { CartItem, Product } from '@/types';
 
-/** Ocorrência do "Log do pedido": item que saiu do carrinho ou teve a quantidade reduzida. */
+/** Ocorrência do "Log do pedido": item que o sistema removeu ou diminuiu ao recalcular um pedido salvo em edição. */
 export type StockLogEntry = {
   at: string;
   by?: string;
@@ -82,8 +83,12 @@ export function readPendingStockLog(storeId: string, now = Date.now()): StockLog
   } catch { return []; }
 }
 
+/** O log só vale para pedido já salvo que está sendo editado; carrinho novo e clonagem não registram. */
+export const isEditingSavedOrder = (storeId: string) => !!storeId && !!getEditingQuote(storeId);
+export const stockLogNote = (storeId: string) => (isEditingSavedOrder(storeId) ? ' A lista fica guardada no Log do pedido.' : '');
+
 export function addPendingStockLog(storeId: string, entries: StockLogEntry[]) {
-  if (!storeId || !entries?.length) return;
+  if (!storeId || !entries?.length || !isEditingSavedOrder(storeId)) return;
   const list = readPendingStockLog(storeId);
   for (const entry of entries) if (!list.some(e => sameEntry(e, entry))) list.push(entry);
   try { localStorage.setItem(key(storeId), JSON.stringify(list.slice(-MAX_ENTRIES))); } catch { /* armazenamento indisponível */ }
@@ -94,7 +99,7 @@ export function clearPendingStockLog(storeId: string) {
   try { localStorage.removeItem(key(storeId)); } catch { /* armazenamento indisponível */ }
 }
 
-/** Linha do confronto Original x Enviado: só produtos cuja quantidade mudou. */
+/** Linha do log: quantidade que estava no pedido salvo x quantidade que ficou após o recálculo do sistema. */
 export type ItemChange = { code: string; name: string; orig: number; sent: number };
 
 /** Normaliza o confronto gravado no pedido e descarta o que não mudou. */
@@ -103,7 +108,7 @@ export function itemChanges(diff: unknown): ItemChange[] {
   return diff
     .filter(r => r && typeof r === 'object')
     .map((r: any) => ({ code: String(r.code || '').trim(), name: String(r.name || '').trim(), orig: Number(r.orig) || 0, sent: Number(r.sent) || 0 }))
-    .filter(r => (r.code || r.name) && r.orig !== r.sent);
+    .filter(r => (r.code || r.name) && r.sent < r.orig);
 }
 
 export const piecesLabel = (n: number) => `${Number(n).toLocaleString('pt-BR')} ${Number(n) === 1 ? 'peça' : 'peças'}`;

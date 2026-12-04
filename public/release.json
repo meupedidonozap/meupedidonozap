@@ -1,1 +1,1 @@
-{"stores": ["dicolore"], "release": "2026-12-03-log-original-x-enviado", "message": "O \"Log do pedido\" agora confronta o pedido original com o enviado e mostra só os produtos alterados (QTD Orig x QTD Env)."}
+{"stores": ["dicolore"], "release": "2026-12-04-log-somente-recalculo", "message": "O \"Log do pedido\" agora aparece só quando o sistema removeu ou diminuiu itens ao recalcular um pedido salvo durante a edição."}

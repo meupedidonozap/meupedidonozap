@@ -1,4 +1,4 @@
-"""DiColore v17 (títulos e boletos com monitores próprios) / v16 (financeiro por período em lotes): pedidos por período lidos em lotes de códigos (cada lote gravado na hora);
+"""DiColore v18 (pedidos cancelados no ERP conferidos a cada ciclo) / v17 (títulos e boletos com monitores próprios) / v16 (financeiro por período em lotes): pedidos por período lidos em lotes de códigos (cada lote gravado na hora);
 --pedido para busca individual. Não altera configurações nem escreve no ERP. --com-itens é opcional."""
 import argparse
 from decimal import Decimal
@@ -545,6 +545,61 @@ def mark_missing(codes):
     log(f"{result.get('marked', 0)} pedidos não existem mais no ERP; removidos da plataforma: {', '.join(codes)}")
 
 
+# v18: pedidos cancelados/excluídos no ERP saem do MPZ a cada ciclo, sem esperar a rotina noturna.
+CANCEL_DIAS = int(os.getenv("PEDIDOS_DIAS_CANCELADOS", "120"))
+CANCEL_MAX = int(os.getenv("PEDIDOS_MAX_CANCELADOS", "30"))
+ATIVOS_SQL = ("SELECT pedcod::text AS pedcod FROM pe001 "
+              "WHERE pedempcod::text = '1' AND pedmcpcod <= 0 AND peddatemi >= %s AND pedcod::text = ANY(%s)")
+
+
+def fetch_open_codes(days=CANCEL_DIAS):
+    """Códigos ERP que o MPZ ainda mostra sem NF (todos os vendedores), dos últimos dias."""
+    response = requests.post(API_URL, data=json.dumps({"store_slug": STORE_SLUG, "action": "pending_order_codes",
+                             "days": days}), headers={"x-sync-token": SYNC_TOKEN,
+                             "Content-Type": "application/json"}, timeout=(10, 45))
+    response.raise_for_status()
+    result = response.json()
+    if result.get("ok") is not True:
+        raise RuntimeError("A nuvem não retornou a lista de pedidos em aberto.")
+    return list(dict.fromkeys(str(c) for c in result.get("codes", []) if str(c).isdigit()))
+
+
+def cancelados_no_erp(cur, codes, days=CANCEL_DIAS, today=None):
+    """Dos códigos em aberto no MPZ, quais o ERP não tem mais como pedido ativo.
+    Etapa 1 (leve): tabela pe001. Etapa 2: só os suspeitos são confirmados na view; o que a view devolve fica."""
+    if not codes:
+        return []
+    today = today or date.today()
+    cur.execute(ATIVOS_SQL, (today - timedelta(days=days + 30), codes))
+    ativos = {str(r["pedcod"]).strip() for r in cur.fetchall()}
+    suspeitos = [c for c in codes if c not in ativos]
+    if not suspeitos:
+        return []
+    limite = max(CANCEL_MAX, len(codes) * 30 // 100)
+    if len(suspeitos) > limite:
+        log(f"AVISO: {len(suspeitos)} de {len(codes)} pedidos em aberto não apareceram no ERP (limite {limite}); "
+            "nada removido neste ciclo. Confira a conexão/permissão da tabela pe001.")
+        return []
+    cur.execute(BATCH_SQL, (suspeitos,))
+    na_view = {str(r["codigo_importacao"]).strip() for r in cur.fetchall()}
+    return [c for c in suspeitos if c not in na_view]
+
+
+def limpar_cancelados(cur):
+    """Nunca interrompe o ciclo: em qualquer falha, avisa e tenta de novo no próximo."""
+    try:
+        cancelados = cancelados_no_erp(cur, fetch_open_codes())
+        for i in range(0, len(cancelados), 500):
+            mark_missing(cancelados[i:i + 500])
+        if not cancelados:
+            log("Cancelados: nenhum pedido em aberto foi cancelado/excluído no ERP.")
+    except Exception as e:
+        conn = getattr(cur, "connection", None)
+        if conn is not None:
+            conn.rollback()
+        log(f"AVISO: conferência de pedidos cancelados não concluída ({e}); tenta no próximo ciclo.")
+
+
 # v14: lista leve de códigos direto na tabela de pedidos (mesmos filtros da view).
 CODES_SQL = ("SELECT pedcod::text AS pedcod FROM pe001 "
              "WHERE peddatemi >= %s AND peddatemi < %s AND pedmcpcod <= 0 AND pedempcod::text = '1' "
@@ -614,6 +669,7 @@ def sync_pedidos(conn, cur, args):
     total = 0
     missing = []
     if args.pendentes and not args.pedido:
+        limpar_cancelados(cur)
         codes = fetch_pending_codes(args.max_pendentes)
         log(f"v14: {len(codes)} pedidos sem OF/NF a consultar por código.")
         if not codes:

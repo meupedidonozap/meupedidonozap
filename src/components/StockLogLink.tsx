@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { itemChanges, piecesLabel } from '@/lib/stockLog';
 
-/** Link "Log do pedido": confronto Original x Enviado, só com os produtos cuja quantidade mudou. */
+/** Link "Log do pedido": itens que o sistema removeu ou diminuiu ao recalcular um pedido salvo em edição. */
 export default function StockLogLink({ diff, label, className = '' }: { diff?: unknown; label?: string; className?: string }) {
   const [open, setOpen] = useState(false);
   const rows = itemChanges(diff);
@@ -17,7 +17,7 @@ export default function StockLogLink({ diff, label, className = '' }: { diff?: u
         <DialogContent className="flex max-h-[85dvh] w-[calc(100%-2rem)] max-w-xl flex-col rounded-lg" onClick={(e) => e.stopPropagation()}>
           <DialogHeader className="pr-6 text-left">
             <DialogTitle>Log do pedido{label ? ` ${label}` : ''}</DialogTitle>
-            <DialogDescription>Somente os produtos alterados: quantidade original x quantidade enviada.</DialogDescription>
+            <DialogDescription>Itens que o sistema removeu ou diminuiu ao recalcular o pedido na edição: quantidade original x quantidade enviada.</DialogDescription>
           </DialogHeader>
           <div className="min-h-0 overflow-y-auto rounded-md border border-border">
             <table aria-label="Alterações do pedido" className="w-full text-sm">

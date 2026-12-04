@@ -39,4 +39,4 @@
 - DiColore claims preserve creation data and use trigger guards; admin/manager reassignment uses a row-locked RPC with store-resolved staff and audit before transmission, so responsibility corrections never alter customer identity or amounts.
 - Checkout loads discount rules from store settings; orders-export refills missing item discounts.
 - DiColore event refresh follows src/hooks/AGENTS.md.
-- Share price notices to avoid drift.
+- Share price notices to avoid drift.- The DiColore order status monitor checks open MPZ ERP codes against the ERP order table every cycle and confirms suspects in the view before removal (skipping on mass absence), so cancelled ERP orders leave seller lists without waiting for the nightly sweep.

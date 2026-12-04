@@ -127,7 +127,7 @@ export default function ErpOrdersPanel({ storeId, storeName, localOrders = [], o
     return sortOrdersByStatus([...pending, ...orders]);
   }, [orders, localOrders, term]);
 
-  // Log do pedido (confronto original x enviado) dos pedidos do MPZ que já voltaram do ERP.
+  // Log do pedido (itens removidos/diminuídos pelo sistema na edição) dos pedidos do MPZ que já voltaram do ERP.
   const logByCode = useMemo(() => {
     const map = new Map<string, unknown>();
     localOrders.forEach((o) => {

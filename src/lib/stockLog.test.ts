@@ -1,11 +1,21 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { setEditingQuote } from './quoteEditing';
 import { addPendingStockLog, clearPendingStockLog, mergeStockLog, readPendingStockLog, removalReason, stockLogEntries, REASON_INACTIVE, REASON_PRICE, REASON_STOCK } from './stockLog';
 
 const product = (over: any = {}) => ({ id: 'p1', code: 'A1', name: 'Escova', stock: 5, priceTable4: 20, isActive: true, hasVariants: false, variants: [], ...over }) as any;
 const item = (over: any = {}) => ({ productId: 'p1', name: 'Escova', code: 'A1', price: 10, quantity: 6, ...over }) as any;
 
 describe('log do pedido: itens removidos ou reduzidos', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => { localStorage.clear(); setEditingQuote({ id: 'o1', storeId: 's1', customerName: 'Cliente' }); });
+
+  it('não registra nada em carrinho novo ou clonagem: só em pedido salvo que está em edição', () => {
+    setEditingQuote(null);
+    addPendingStockLog('s1', stockLogEntries([item()], REASON_STOCK, 'Carrinho'));
+    expect(readPendingStockLog('s1')).toEqual([]);
+    setEditingQuote({ id: 'o1', storeId: 's1', customerName: 'Cliente' });
+    addPendingStockLog('s1', stockLogEntries([item()], REASON_STOCK, 'Carrinho'));
+    expect(readPendingStockLog('s1')).toHaveLength(1);
+  });
 
   it('guarda código, descrição e a quantidade que estava no carrinho do item removido', () => {
     const [e] = stockLogEntries([item()], REASON_STOCK, 'Finalização', '2026-12-03T12:00:00.000Z');
@@ -48,13 +58,14 @@ describe('log do pedido: itens removidos ou reduzidos', () => {
   });
 });
 
-describe('log do pedido: confronto original x enviado', () => {
-  it('mostra somente os produtos cuja quantidade mudou', async () => {
+describe('log do pedido: quantidade original x enviada', () => {
+  it('mostra somente os produtos removidos ou diminuídos', async () => {
     const { itemChanges, piecesLabel } = await import('./stockLog');
     const rows = itemChanges([
       { code: '7898418090507', name: 'A', orig: 2, sent: 0 },
       { code: '7898418090040', name: 'B', orig: 50, sent: 25 },
       { code: '7898418090001', name: 'C', orig: 3, sent: 3 },
+      { code: '7898418090002', name: 'D', orig: 0, sent: 10 },
     ]);
     expect(rows.map(r => `${r.code} - ${piecesLabel(r.orig)} / ${piecesLabel(r.sent)}`)).toEqual([
       '7898418090507 - 2 peças / 0 peças',

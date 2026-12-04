@@ -30,7 +30,7 @@ class SyncTests(unittest.TestCase):
                 if params == ('111',): raise sync.psycopg2.errors.QueryCanceled()
             def fetchall(self): return [dict(codigo_importacao='722199', cliente_codigo='1', status='F',
                                              ordem_faturamento=1, nota_fiscal_numero='2')]
-        with patch.object(sync, 'fetch_pending_codes', return_value=['111', '722199']), \
+        with patch.object(sync, 'limpar_cancelados'), patch.object(sync, 'fetch_pending_codes', return_value=['111', '722199']), \
              patch.object(sync, 'post', return_value={'ordersUpserted': 1}) as post:
             sync.sync_pedidos(None, Cursor(), args)
         self.assertTrue(all('data_emissao' not in c[0] for c in calls))
@@ -153,11 +153,39 @@ class SyncTests(unittest.TestCase):
                 self.p = params
                 if params == ('111',): raise sync.psycopg2.errors.QueryCanceled()
             def fetchall(self): return []
-        with patch.object(sync, 'fetch_pending_codes', return_value=['111', '720160']), \
+        with patch.object(sync, 'limpar_cancelados'), patch.object(sync, 'fetch_pending_codes', return_value=['111', '720160']), \
              patch.object(sync, 'post', return_value={'ok': True, 'marked': 1}) as post:
             sync.sync_pedidos(None, Cursor(), args)
         self.assertEqual(post.call_args.args[0]['action'], 'mark_missing_orders')
         self.assertEqual(post.call_args.args[0]['codes'], ['720160'])
+
+    def _cancel_cursor(self, ativos, na_view=()):
+        class Cursor:
+            sqls = []
+            def execute(self, sql, params):
+                self.sqls.append(sql)
+                self.rows = ([dict(pedcod=c) for c in ativos] if sql == sync.ATIVOS_SQL
+                             else [dict(codigo_importacao=c) for c in na_view])
+            def fetchall(self): return self.rows
+        return Cursor()
+
+    def test_cancelled_orders_are_removed_every_cycle(self):
+        cur = self._cancel_cursor(ativos=['1', '2'], na_view=['4'])
+        self.assertEqual(sync.cancelados_no_erp(cur, ['1', '2', '3', '4'], today=date(2026, 12, 4)), ['3'])
+        with patch.object(sync, 'fetch_open_codes', return_value=['1', '2', '3', '4']), \
+             patch.object(sync, 'post', return_value={'ok': True, 'marked': 1}) as post:
+            sync.limpar_cancelados(self._cancel_cursor(ativos=['1', '2'], na_view=['4']))
+        self.assertEqual(post.call_args.args[0], {'store_slug': sync.STORE_SLUG, 'action': 'mark_missing_orders', 'codes': ['3']})
+
+    def test_cancel_check_never_removes_on_mass_absence_or_failure(self):
+        codes = [str(n) for n in range(100)]
+        cur = self._cancel_cursor(ativos=[])
+        self.assertEqual(sync.cancelados_no_erp(cur, codes), [])
+        self.assertEqual(cur.sqls.count(sync.BATCH_SQL), 0)
+        with patch.object(sync, 'fetch_open_codes', side_effect=RuntimeError('sem rede')), \
+             patch.object(sync, 'post') as post:
+            sync.limpar_cancelados(self._cancel_cursor(ativos=[]))
+        post.assert_not_called()
 
     def test_monitor_reports_output_before_child_exits(self):
         tree = ast.parse((HERE / 'atualizar_dicolore.py').read_text())

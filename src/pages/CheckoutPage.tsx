@@ -40,7 +40,7 @@ import { customerDiscountsBlocked } from '@/lib/customerDiscountPolicy';
 import { reportOrderPriceIssues } from '@/lib/orderPriceIssues';
 import { useProducts, mapProduct } from '@/hooks/useProducts';
 import { outOfStockCartItems } from '@/lib/stockCheck';
-import { addPendingStockLog, clearPendingStockLog, mergeStockLog, readPendingStockLog, stockLogEntries, REASON_STOCK } from '@/lib/stockLog';
+import { clearPendingStockLog, mergeStockLog, readPendingStockLog, REASON_STOCK } from '@/lib/stockLog';
 import { wouldExceedMaterialApoio, MATERIAL_APOIO_MSG } from '@/lib/materialApoio';
 import { expandKitItems } from '@/lib/kitExpansion';
 import { useStoreKitMap } from '@/hooks/useProductKits';
@@ -700,8 +700,7 @@ export default function CheckoutPage() {
         const out = outOfStockCartItems(cart.items, fresh.map(mapProduct), true);
         if (out.length) {
           out.forEach(i => removeItem(i.productId, i.variantId));
-          addPendingStockLog(store.id, stockLogEntries(out, REASON_STOCK, 'Finalização'));
-          reportOrderPriceIssues({ items: out.map(i => ({ ...i, reason: REASON_STOCK })), table: activePriceTable, removal: true, title: 'Itens removidos do pedido', description: 'Estes itens ficaram sem estoque e foram removidos. A lista fica guardada no Log do pedido. Confira o pedido e finalize novamente.' }, store.slug);
+          reportOrderPriceIssues({ items: out.map(i => ({ ...i, reason: REASON_STOCK })), table: activePriceTable, removal: true, title: 'Itens removidos do pedido', description: 'Estes itens ficaram sem estoque e foram removidos. Confira o pedido e finalize novamente.' }, store.slug);
           const shown = out.slice(0, 8).map(i => i.code || i.name).join(', ');
           toast.error(`${out.length === 1 ? 'Este item ficou' : 'Estes itens ficaram'} sem estoque e ${out.length === 1 ? 'foi removido' : 'foram removidos'} do pedido: ${shown}${out.length > 8 ? '…' : ''}. Confira o pedido e finalize novamente.`, { duration: 12000 });
           opts.releaseWa?.win?.close();
@@ -790,8 +789,8 @@ export default function CheckoutPage() {
       }
 
 
-      // Itens que saíram deste carrinho antes de gravar: vão junto como "Log do pedido".
-      const pendingStockLog = store.slug === 'dicolore' ? readPendingStockLog(store.id) : [];
+      // Log do pedido: só o que o sistema removeu/diminuiu ao recalcular um pedido salvo em edição.
+      const pendingStockLog = store.slug === 'dicolore' && editingQuote ? readPendingStockLog(store.id) : [];
       const stockLogBy = seller.sellerName || user?.email || formData.name;
       const orderPayload: any = {
         storeId: store.id,

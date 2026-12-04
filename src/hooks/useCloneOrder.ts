@@ -9,7 +9,6 @@ import { mapProduct } from '@/hooks/useProducts';
 import { buildCloneItems, type CloneLine } from '@/lib/orderClone';
 import { resolveStorePriceTable } from '@/lib/pricing';
 import { setEditingQuote } from '@/lib/quoteEditing';
-import { addPendingStockLog, stockLogEntries, REASON_STOCK } from '@/lib/stockLog';
 
 export type CloneStore = { id: string; slug: string };
 export type CloneSource = {
@@ -114,11 +113,6 @@ export function useCloneOrder(store?: CloneStore | null) {
       // Pedido novo: nunca salvar por cima de um pedido que estava em edição.
       setEditingQuote(null);
       for (const it of items) addItem(it);
-      // Depois de esvaziar o carrinho: o que ficou de fora acompanha o pedido novo como "Log do pedido".
-      if (store.slug === 'dicolore') {
-        addPendingStockLog(store.id, stockLogEntries(dropped as any,
-          (d: any) => d.reason === 'stock' ? REASON_STOCK : 'Inativo ou sem preço na tabela do cliente', 'Clonagem'));
-      }
       toast.success(`Pedido clonado: ${items.length} ${items.length === 1 ? 'item' : 'itens'} no carrinho de ${profile.name}`);
       if (skipped.length) {
         const shown = skipped.slice(0, 8).join(', ');

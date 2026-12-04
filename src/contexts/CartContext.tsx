@@ -4,7 +4,7 @@ import { computeGroupDiscounts } from '@/lib/groupDiscounts';
 import { getProductPriceOrNull, getVariantPriceOrNull, hasStock, type PriceTable } from '@/lib/pricing';
 import { toast } from 'sonner';
 import { reportOrderPriceIssues } from '@/lib/orderPriceIssues';
-import { addPendingStockLog, clearPendingStockLog, isDicolorePath, stockLogEntries, REASON_PRICE, REASON_STOCK } from '@/lib/stockLog';
+import { addPendingStockLog, clearPendingStockLog, isDicolorePath, stockLogEntries, stockLogNote, REASON_PRICE, REASON_STOCK } from '@/lib/stockLog';
 
 /**
  * Composite key for grouping cart items. Two items only stack if their
@@ -141,7 +141,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           ...outOfStock.map(i => ({ ...i, reason: REASON_STOCK })),
           ...removed.map(i => ({ ...i, reason: REASON_PRICE })),
         ];
-        if (!reportOrderPriceIssues({ items: listed, table, removal: true, title: 'Itens removidos do carrinho', description: 'Estes itens não puderam continuar no pedido e foram removidos. A lista fica guardada no Log do pedido.' })) toast.error('Alguns itens ficaram sem estoque e foram removidos do carrinho');
+        if (!reportOrderPriceIssues({ items: listed, table, removal: true, title: 'Itens removidos do carrinho', description: `Estes itens não puderam continuar no pedido e foram removidos.${isDicolorePath() ? stockLogNote(prev.storeId) : ''}` })) toast.error('Alguns itens ficaram sem estoque e foram removidos do carrinho');
       } else if (removed.length > 0) {
         if (!reportOrderPriceIssues({ items: removed, table, description: 'Estes itens ficaram sem preço na sua tabela e foram removidos do carrinho.' })) toast.error('Alguns itens não estão disponíveis para a sua tabela de preço e foram removidos');
       }
