@@ -14,6 +14,8 @@ import { Button } from '@/components/ui/button';
 import { findMpzOrderForErp, useCloneOrder, type CloneStore } from '@/hooks/useCloneOrder';
 import { buildOrderPdfFile, deliverOrderPdfFile, type PdfDeliveryMode } from '@/lib/shareOrderPdf';
 import StockLogLink from '@/components/StockLogLink';
+import { cleanSearch as clean, matchesOrderSearch, parseOrderSearch } from '@/lib/orderSearch';
+import { fetchOrderSearchCodes } from '@/lib/orderSearchCodes';
 
 type Props = {
   storeId: string;
@@ -55,7 +57,6 @@ function periodStart(p: string): string | undefined {
 }
 
 const fmtDate = (d?: string | null) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '');
-const clean = (s: string) => s.replace(/[%*(),[\]]/g, '').trim();
 
 export default function ErpOrdersPanel({ storeId, storeName, localOrders = [], onLocalClick, allowedSellerCodes, cloneStore }: Props) {
   const [search, setSearch] = useState('');
@@ -71,19 +72,19 @@ export default function ErpOrdersPanel({ storeId, storeName, localOrders = [], o
   const { data: orders = [], isLoading, error, refetch } = useQuery({
     queryKey: ['erp-orders', storeId, term],
     queryFn: async () => {
-      let codes: string[] | null = null;
-      if (term.length >= 3 && !/^\d+$/.test(term)) {
-        const { data } = await supabase.from('customer_profiles').select('customer_code')
-          .eq('store_id', storeId).or(`name.ilike.%${term}%,city.ilike.%${term}%`).limit(500);
-        codes = (data || []).map((d) => d.customer_code).filter(Boolean);
-        if (!codes.length) return [];
-      }
+      // Nome (razão social, fantasia, cidade) ou parte do telefone: acha os clientes e traz os pedidos deles.
+      const p = parseOrderSearch(term);
+      const t = p.term;
+      const found = await fetchOrderSearchCodes(storeId, p);
+      const codes = found && !p.numeric ? found : null;
+      if (codes && !codes.length) return [];
+      const phoneCodes = p.numeric && found?.length ? `,cliente_codigo.in.(${found.map((c) => `"${c}"`).join(',')})` : '';
       const all: any[] = [];
       for (let from = 0; from < 5000; from += 1000) {
         let q = supabase.from('erp_orders').select('*').eq('store_id', storeId)
           .order('data_emissao', { ascending: false }).order('codigo_importacao', { ascending: false }).order('id').range(from, from + 999);
         if (codes) q = q.in('cliente_codigo', codes);
-        else if (term) q = q.or(`codigo.ilike.%${term}%,codigo_importacao.eq.${term},cliente_codigo.eq.${term},nota_fiscal_numero.ilike.${term}%,ordem_faturamento.eq.${term}`);
+        else if (t) q = q.or(`codigo.ilike.%${t}%,codigo_importacao.eq.${t},cliente_codigo.eq.${t},nota_fiscal_numero.ilike.${t}%,ordem_faturamento.eq.${t}${phoneCodes}`);
         const { data, error } = await q;
         if (error) throw error;
         all.push(...(data || []));
@@ -93,16 +94,17 @@ export default function ErpOrdersPanel({ storeId, storeName, localOrders = [], o
     },
   });
 
-  const clientCodes = useMemo(() => [...new Set(orders.map((o: any) => o.cliente_codigo).filter(Boolean))], [orders]);
+  const clientCodes = useMemo(() => [...new Set([...orders.map((o: any) => o.cliente_codigo), ...localOrders.map((o) => o.customer?.customerCode)]
+    .map((c) => String(c || '').trim()).filter(Boolean))].sort(), [orders, localOrders]);
   const { data: clients = {} } = useQuery({
     queryKey: ['erp-orders-clients', storeId, clientCodes.join(',')],
     enabled: clientCodes.length > 0,
     queryFn: async () => {
       const map: Record<string, any> = {};
       for (let i = 0; i < clientCodes.length; i += 300) {
-        const { data } = await supabase.from('customer_profiles').select('customer_code, name, city, uf')
+        const { data } = await supabase.from('customer_profiles').select('customer_code, name, nome_fantasia, city, uf, whatsapp, telefone_geral_2')
           .eq('store_id', storeId).in('customer_code', clientCodes.slice(i, i + 300));
-        (data || []).forEach((c) => { map[c.customer_code.trim()] = c; });
+        (data || []).forEach((c) => { map[String(c.customer_code || '').trim()] = c; });
       }
       return map;
     },
@@ -110,22 +112,19 @@ export default function ErpOrdersPanel({ storeId, storeName, localOrders = [], o
 
   const rows = useMemo(() => {
     const erpCodes = new Set(orders.flatMap((o: any) => [String(o.codigo), String(o.codigo_importacao)]));
-    const s = term.toLowerCase();
     const pending = localOrders
       // Pedidos antigos (XML manual / entregue) sem código ERP já estão no ERP com outro número: não duplicar como "Pendente".
       .filter((o) => o.erp_order_code || (!o.xml_downloaded_at && !['entregue', 'enviado', 'preparando'].includes(o.status)))
       .filter((o) => !erpCodes.has(String(o.order_number)) && !(o.erp_order_code && erpCodes.has(String(o.erp_order_code))))
-      .filter((o) => !s || [o.customer?.name, o.customer?.city, o.customer?.customerCode, String(o.order_number), o.erp_order_code]
-        .some((v) => String(v || '').toLowerCase().includes(s)))
       .map((o) => ({
         id: o.id, _local: true, codigo: o._offline ? 'OFFLINE' : String(o.order_number ?? ''),
         cliente_codigo: o.customer?.customerCode || '', data_emissao: o.created_at,
         valor_total: Number(o.total || 0), status: o.erp_order_code ? 'N' : 'L', _erp: o.erp_order_code || '',
         _name: o.customer?.name, _city: [o.customer?.city, o.customer?.uf].filter(Boolean).join(' - '),
-        _seller: String(o.customer?.sellerCode || '').trim(), _log: o.items_diff,
+        _seller: String(o.customer?.sellerCode || '').trim(), _log: o.items_diff, _phone: o.customer?.whatsapp,
       }));
     return sortOrdersByStatus([...pending, ...orders]);
-  }, [orders, localOrders, term]);
+  }, [orders, localOrders]);
 
   // Log do pedido (itens removidos/diminuídos pelo sistema na edição) dos pedidos do MPZ que já voltaram do ERP.
   const logByCode = useMemo(() => {
@@ -150,10 +149,11 @@ export default function ErpOrdersPanel({ storeId, storeName, localOrders = [], o
 
   const filteredRows = useMemo(() => {
     const start = periodStart(period);
+    const p = parseOrderSearch(search);
     return rows.filter((o: any) => {
-      const s = clean(search).toLowerCase();
       const c = (clients as any)[String(o.cliente_codigo).trim()];
-      if (s && ![o.codigo, o.codigo_importacao, o.cliente_codigo, o.nota_fiscal_numero, o.ordem_faturamento, o._name, o._city, c?.name, c?.city].some(v => String(v || '').toLowerCase().includes(s))) return false;
+      if (!matchesOrderSearch(p, [o.codigo, o.codigo_importacao, o._erp, o.cliente_codigo, o.nota_fiscal_numero, o.ordem_faturamento, o._name, o._city, c?.name, c?.nome_fantasia, c?.city],
+        [c?.whatsapp, c?.telefone_geral_2, o._phone])) return false;
       if (statusF === 'todos' ? o.status === 'C' : o.status !== statusF) return false;
       if (sellerF !== 'todos' && String(o._seller ?? o.vendedor_codigo ?? '').trim() !== sellerF) return false;
       const d = String(o.data_emissao || '').slice(0, 10);
@@ -169,7 +169,7 @@ export default function ErpOrdersPanel({ storeId, storeName, localOrders = [], o
     <div className="space-y-2">
       <div className="relative">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input className="pl-9" placeholder="Pesquisar cliente, cidade, pedido, NF..." value={search} onChange={(e) => setSearch(e.target.value)} />
+        <Input className="pl-9" placeholder="Pesquisar cliente, fantasia, telefone, pedido, NF..." value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <Select value={statusF} onValueChange={setStatusF}>

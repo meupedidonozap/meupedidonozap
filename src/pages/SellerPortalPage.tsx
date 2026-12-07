@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDicoloreQuery as useQuery } from '@/hooks/useDicoloreQuery';
@@ -34,6 +34,8 @@ import { resolveStorePriceTable } from '@/lib/pricing';
 import TitlesPanel from '@/components/TitlesPanel';
 import InvoicesPanel from '@/components/InvoicesPanel';
 import ErpOrdersPanel from '@/components/ErpOrdersPanel';
+import { cleanSearch, customerSearchFilter, matchesOrderSearch, parseOrderSearch } from '@/lib/orderSearch';
+import { fetchOrderSearchCodes } from '@/lib/orderSearchCodes';
 import StockLogLink from '@/components/StockLogLink';
 import SellerPendingOrderDialog from '@/components/SellerPendingOrderDialog';
 import ResultsDrilldown from '@/components/results/ResultsDrilldown';
@@ -98,14 +100,33 @@ export default function SellerPortalPage() {
     return [...local, ...orders];
   }, [queue, orders]);
 
+  // DiColore: a pesquisa também acha pelo nome fantasia e por parte do telefone do cliente.
+  const isDicolore = store?.slug === 'dicolore';
+  const [searchTerm, setSearchTerm] = useState('');
+  useEffect(() => { const t = setTimeout(() => setSearchTerm(cleanSearch(search)), 400); return () => clearTimeout(t); }, [search]);
+  const { data: searchCodes } = useQuery({
+    queryKey: ['order-search-codes', store?.id, searchTerm],
+    enabled: !!store?.id && isDicolore && online && !!customerSearchFilter(parseOrderSearch(searchTerm)),
+    queryFn: () => fetchOrderSearchCodes(store!.id, parseOrderSearch(searchTerm)),
+  });
+
   const filtered = useMemo(() => {
     const s = search.trim().toLowerCase();
     if (!s) return allOrders;
+    if (isDicolore) {
+      const p = parseOrderSearch(search);
+      const found = searchTerm === p.text ? new Set(searchCodes || []) : new Set<string>();
+      return allOrders.filter((o: any) => {
+        const c = o.customer || {};
+        return matchesOrderSearch(p, [c.name, c.city, c.customerCode, o.order_number, o.erp_order_code], [c.whatsapp])
+          || found.has(String(c.customerCode || '').trim());
+      });
+    }
     return allOrders.filter((o: any) => {
       const c = o.customer || {};
       return [c.name, c.city, c.customerCode, String(o.order_number)].some(v => String(v || '').toLowerCase().includes(s));
     });
-  }, [allOrders, search]);
+  }, [allOrders, search, isDicolore, searchCodes, searchTerm]);
   const quotes = filtered.filter((o: any) => o.status === 'orcamento');
   const realOrders = filtered.filter((o: any) => o.status !== 'orcamento');
   const sum = (list: any[]) => list.reduce((a, o) => a + Number(o.total || 0), 0);
@@ -298,7 +319,7 @@ export default function SellerPortalPage() {
             {store.slug === 'dicolore' && salesTab === 'pedidos' ? <div className="my-3" /> : (
               <div className="relative my-3">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input className="pl-9" placeholder="Pesquisar cliente, cidade, código..." value={search} onChange={e => setSearch(e.target.value)} />
+                <Input className="pl-9" placeholder={store.slug === 'dicolore' ? 'Pesquisar cliente, fantasia, telefone, código...' : 'Pesquisar cliente, cidade, código...'} value={search} onChange={e => setSearch(e.target.value)} />
               </div>
             )}
             {queue.length > 0 && (
