@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { getVerifiedUser } from '@/lib/authSession';
 import { useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -20,7 +21,7 @@ export default function RecalculateOrderButton({ order, store, products, canChan
     if (!confirm(chosen ? `Recalcular o pedido #${order.orderNumber} na Tabela ${chosen}?` : `Recalcular o pedido #${order.orderNumber} com a tabela e a regra de desconto atuais do cliente?`)) return;
     setBusy(true);
     try {
-      const { data: auth, error: authError } = await supabase.auth.getUser();
+      const { data: auth, error: authError } = await getVerifiedUser();
       if (authError || !auth.user) throw new Error('Faça login novamente.');
       const { data: row, error: readError } = await supabase.from('orders').select('*').eq('id', order.id).eq('store_id', store.id).single();
       if (readError) throw readError;

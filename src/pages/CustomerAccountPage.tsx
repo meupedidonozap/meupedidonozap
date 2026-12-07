@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { getVerifiedUser } from '@/lib/authSession';
 import { Link, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
@@ -37,7 +38,7 @@ export default function CustomerAccountPage() {
     if (!valid.success) { toast.error(valid.error.issues[0]?.message || 'Informe um endereço completo.'); return; }
     setBusy(true);
     try {
-      const { data: { user: verified } } = await supabase.auth.getUser();
+      const { data: { user: verified } } = await getVerifiedUser();
       if (!verified) throw new Error('Faça login novamente.');
       const payload = { ...address, label: address.label.trim() || 'Endereço', store_id: store.id, user_id: verified.id };
       const result = editingId

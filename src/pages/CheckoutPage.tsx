@@ -1,4 +1,5 @@
 import { canEditOrder, getOrderOwner, mergeEditedCustomer } from '@/lib/orderOwnership';
+import { getVerifiedUser } from '@/lib/authSession';
 import { cartSubmissionKey } from '@/lib/cartSubmissionKey';
 import { effectiveMinOrder } from '@/lib/minOrder';
 import { nextFinalizeStep, initialCheckoutStatus, type FinalizeStep } from '@/lib/finalizeEditFlow';
@@ -18,6 +19,7 @@ import { ArrowLeft, Download, Eye, MessageCircle, Loader2, LogIn, Truck, Plus, M
 import { useStoreBySlug } from '@/hooks/useStores';
 import { useDataVersionSync, ensureLatestDataVersion } from '@/hooks/useDataVersionSync';
 import { enqueueOrder, newClientOrderId, isOnline } from '@/lib/offlineQueue';
+import { hasConnection, isNetworkFailure } from '@/lib/networkFailure';
 import { useEditingQuote, setEditingQuote } from '@/lib/quoteEditing';
 import EditingQuoteBanner from '@/components/EditingQuoteBanner';
 import FinancialAlertBanner from '@/components/FinancialAlertBanner';
@@ -624,7 +626,7 @@ export default function CheckoutPage() {
     if (!selectedCustomer?.id) return;
     setProspectSaving(true);
     try {
-      const { data: auth, error: authError } = await supabase.auth.getUser();
+      const { data: auth, error: authError } = await getVerifiedUser();
       if (authError || !auth.user) throw new Error('Faça login novamente.');
       const { data, error } = await supabase.from('customer_profiles').update({
         cpf_cnpj: f.cpfCnpj, name: f.name.trim().toUpperCase(), whatsapp: f.whatsapp, cep: f.cep, uf: f.uf,
@@ -724,7 +726,8 @@ export default function CheckoutPage() {
     const waWindow = store.slug === 'dicolore' || sellerOrder || isOnlinePayment || usePixQr || useMp ? null : window.open('', '_blank');
     setIsSubmitting(true);
     try {
-      const offline = !isOnline();
+      // Confere a conexão de verdade: com sinal fraco o aparelho diz "online" e a gravação falha.
+      const offline = !(await hasConnection());
       if (isOnlinePayment && offline) {
         toast.error('Conecte-se à internet para realizar o pagamento.');
         return;
@@ -880,7 +883,7 @@ export default function CheckoutPage() {
 
       if (editingQuote && (sellerOrder || editingQuote.byCustomer)) {
         if (offline) throw new Error('Sem internet: conecte-se para salvar a edição do orçamento');
-        const { data: { user: editingUser }, error: editingAuthError } = await supabase.auth.getUser();
+        const { data: { user: editingUser }, error: editingAuthError } = await getVerifiedUser();
         if (editingAuthError || !editingUser) throw new Error('Entre novamente para salvar o pedido.');
         waWindow?.close();
         const byCustomer = !sellerOrder && !!editingQuote.byCustomer;
@@ -983,7 +986,18 @@ export default function CheckoutPage() {
           String(orderPayload.customer?.customerCode || orderPayload.customer?.cpfCnpj || formData.name),
           cart.items.map((i: any) => ({ productId: i.productId, variantId: i.variantId, quantity: i.quantity, price: i.price })));
       }
-      const created: any = await createOrder.mutateAsync(orderPayload);
+      let created: any;
+      try {
+        created = await createOrder.mutateAsync(orderPayload);
+      } catch (saveError) {
+        // A conexão caiu durante a gravação: o pedido novo vai para a fila do aparelho em vez de se perder.
+        if (isOnlinePayment || !isNetworkFailure(saveError)) throw saveError;
+        waWindow?.close();
+        opts.releaseWa?.win?.close();
+        await enqueueOrder({ id: orderPayload.clientOrderId || newClientOrderId(), storeId: store.id, storeSlug: store.slug, customerName: formData.name, total: liveTotal, payload: orderPayload });
+        setOfflineSaved(true);
+        return;
+      }
       clearPendingStockLog(store.id);
       if (created?.__duplicate) {
         toast.info(`Orçamento já salvo (#${created.order_number}). Nenhuma cópia foi criada.`, { duration: 8000 });

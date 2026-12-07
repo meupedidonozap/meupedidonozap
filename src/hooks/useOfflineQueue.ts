@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getVerifiedUser } from '@/lib/authSession';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import {
@@ -10,19 +11,25 @@ import {
   type QueuedOrder,
 } from '@/lib/offlineQueue';
 
+// Uma remessa por vez no aparelho, mesmo com o cartão de pendentes aberto em duas telas.
+let sending = false;
+
 async function sendOne(item: QueuedOrder): Promise<void> {
   const order = item.payload;
-  const { data: { user: authUser } } = await supabase.auth.getUser();
-  const userId = authUser?.id || null;
+  const { data: { user: authUser } } = await getVerifiedUser();
+  // Sem conta confirmada o pedido fica na fila: nunca é gravado sem responsável.
+  if (!authUser) throw new Error('Aguardando conexão para confirmar sua conta.');
+  const userId = authUser.id;
 
   // Idempotência: se já foi gravado antes (retry), não duplica
-  const { data: existing } = await (supabase as any)
+  const { data: existing, error: existingError } = await (supabase as any)
     .from('orders')
     .select('id')
     .eq('store_id', order.storeId)
     .eq('client_order_id', item.id)
     .maybeSingle();
   if (existing) return;
+  if (existingError) throw existingError;
 
   const { error } = await (supabase as any).from('orders').insert({
     store_id: order.storeId,
@@ -65,11 +72,13 @@ export function useOfflineQueue(storeId: string | undefined) {
   }, [refresh]);
 
   const sync = useCallback(async () => {
-    if (running.current || !isOnline()) return;
+    if (running.current || sending || !isOnline()) return;
     running.current = true;
+    sending = true;
     setSyncing(true);
     try {
-      const pending = (await listQueueForStore(storeId)).filter((q) => q.status !== 'sending');
+      // Inclui itens que ficaram em "enviando" se o aplicativo fechou no meio: o envio é idempotente.
+      const pending = await listQueueForStore(storeId);
       let sent = 0;
       for (const item of pending) {
         await updateQueued(item.id, { status: 'sending' });
@@ -85,9 +94,10 @@ export function useOfflineQueue(storeId: string | undefined) {
           });
         }
       }
-      if (sent > 0) qc.invalidateQueries({ queryKey: ['orders'] });
+      if (sent > 0) { qc.invalidateQueries({ queryKey: ['orders'] }); qc.invalidateQueries({ queryKey: ['seller-orders'] }); }
       return sent;
     } finally {
+      sending = false;
       running.current = false;
       setSyncing(false);
       void refresh();

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { getVerifiedUser } from '@/lib/authSession';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDicoloreQuery as useQuery } from '@/hooks/useDicoloreQuery';
@@ -147,7 +148,7 @@ export default function SellerPortalPage() {
     const notify = getStoreRules(store.slug, store.settings).notifyReleaseWhatsapp;
     setFinalizeBusy(true);
     try {
-      const { data: auth, error: authErr } = await supabase.auth.getUser();
+      const { data: auth, error: authErr } = await getVerifiedUser();
       if (authErr || !auth.user) throw new Error('Faça login novamente.');
       const { data: row, error } = await supabase.from('orders').select('*').eq('id', id).eq('store_id', store.id).single();
       if (error) throw error;

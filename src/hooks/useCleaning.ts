@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { getVerifiedUser } from '@/lib/authSession';
 import { supabase } from "@/integrations/supabase/client";
 import type { Database, Json } from "@/integrations/supabase/types";
 import type { CleaningQuoteInput } from "@/lib/cleaning";
@@ -132,7 +133,7 @@ export function useCleaningActions(storeId: string) {
     const {
       data: { user },
       error: authError,
-    } = await supabase.auth.getUser();
+    } = await getVerifiedUser();
     if (authError || !user) throw new Error("Faça login novamente.");
     const { data, error } = await operation();
     if (error)

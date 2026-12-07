@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { getVerifiedUser } from '@/lib/authSession';
 import { useDicoloreQuery as useQuery } from './useDicoloreQuery';
 import { getCustomerError } from '@/lib/customerValidation';
 import { supabase } from '@/integrations/supabase/client';
@@ -65,7 +66,7 @@ export function useCreateOrder() {
       const customerError = getCustomerError(order.customer);
       if (customerError) throw new Error(customerError);
       // Get current user id if logged in (server-validated)
-      const { data: { user: authUser } } = await supabase.auth.getUser();
+      const { data: { user: authUser } } = await getVerifiedUser();
       const userId = authUser?.id || null;
 
       const { data, error } = await supabase.from('orders').insert({

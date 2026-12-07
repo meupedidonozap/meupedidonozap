@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { getVerifiedUser } from '@/lib/authSession';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
@@ -28,7 +29,7 @@ export default function ReleasePaymentDialog({ order, store, viewer, onClose, on
     const win = notify && store.slug !== 'dicolore' ? window.open('about:blank', '_blank') : null;
     setBusy(true);
     try {
-      const { data: auth, error: authError } = await supabase.auth.getUser();
+      const { data: auth, error: authError } = await getVerifiedUser();
       if (authError || !auth.user) throw new Error('Faça login novamente.');
       const { data: row, error: readError } = await supabase.from('orders').select('*').eq('id', order.id).eq('store_id', store.id).single();
       if (readError) throw readError;

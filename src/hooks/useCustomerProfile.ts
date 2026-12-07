@@ -1,4 +1,5 @@
 import { normalizePriceTable } from '@/lib/pricing';
+import { getVerifiedUser } from '@/lib/authSession';
 import { getCustomerError } from '@/lib/customerValidation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useDicoloreQuery } from './useDicoloreQuery';
@@ -82,7 +83,7 @@ export function useUpsertCustomerProfile() {
       const customerError = getCustomerError(profile);
       if (customerError) throw new Error(customerError);
       // Validate session on the server (refreshes token if expired)
-      const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
+      const { data: { user: authUser }, error: authError } = await getVerifiedUser();
       if (authError || !authUser) {
         throw new Error('Sua sessão expirou. Faça login novamente.');
       }

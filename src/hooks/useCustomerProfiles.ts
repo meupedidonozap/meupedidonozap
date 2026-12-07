@@ -1,4 +1,5 @@
 import { normalizePriceTable } from '@/lib/pricing';
+import { getVerifiedUser } from '@/lib/authSession';
 import { getCustomerRegistrationError } from '@/lib/customerValidation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useDicoloreQuery as useQuery } from './useDicoloreQuery';
@@ -100,7 +101,7 @@ export function useCreateCustomerProfileAdmin() {
       customerCode?: string;
       noDiscount?: boolean;
     }) => {
-      const { data: auth, error: authError } = await supabase.auth.getUser();
+      const { data: auth, error: authError } = await getVerifiedUser();
       if (authError || !auth.user) throw new Error('Faça login novamente.');
       const { data: store, error: storeError } = await supabase.from('stores').select('slug').eq('id', params.storeId).single();
       if (storeError) throw storeError;
@@ -183,7 +184,7 @@ export function useUpdateCustomerProfileAdmin() {
       if (params.priceTable !== undefined) update.price_table = params.priceTable;
       if (params.customerCode !== undefined) update.customer_code = params.customerCode.trim();
       if (params.noDiscount !== undefined) update.no_discount = params.noDiscount;
-      const { data: auth, error: authError } = await supabase.auth.getUser();
+      const { data: auth, error: authError } = await getVerifiedUser();
       if (authError || !auth.user) throw new Error('Faça login novamente.');
 
       let write = supabase

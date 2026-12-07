@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { getVerifiedUser } from '@/lib/authSession';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserRoundCog } from 'lucide-react';
 import { toast } from 'sonner';
@@ -34,7 +35,7 @@ export default function OrderResponsibleEditor({ order, onSaved }: { order: Orde
     if (!window.confirm(unlink ? `Desvincular o responsável pelo pedido #${order.orderNumber}?` : `Alterar o responsável pelo pedido #${order.orderNumber}?`)) return;
     setSaving(true);
     try {
-      const { data: auth, error: authError } = await supabase.auth.getUser();
+      const { data: auth, error: authError } = await getVerifiedUser();
       if (authError || !auth.user) throw new Error('Faça login novamente para alterar o responsável.');
       const { data, error } = await supabase.rpc('set_dicolore_order_responsible', {
         p_order_id: order.id,

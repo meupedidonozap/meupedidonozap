@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { getVerifiedUser } from '@/lib/authSession';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Loader2, Pencil, Send, Lock, Save, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
@@ -129,7 +130,7 @@ export default function SellerPendingOrderDialog({ orderId, store, onClose }: Pr
     const notify = wa && getStoreRules(store.slug, store.settings).notifyReleaseWhatsapp;
     const win = notify && store.slug !== 'dicolore' ? window.open('about:blank', '_blank') : null;
     setBusy(true);
-    const { data: auth, error: authError } = await supabase.auth.getUser();
+    const { data: auth, error: authError } = await getVerifiedUser();
     if (authError || !auth.user) { win?.close(); setBusy(false); toast.error('Faça login novamente.'); return; }
     const { error } = await supabase.from('orders').update({ status: 'liberado_transmissao', observations: obs.trim() || null }).eq('id', order.id).select().single();
     setBusy(false);

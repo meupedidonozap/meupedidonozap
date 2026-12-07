@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { getVerifiedUser } from '@/lib/authSession';
 import { KeyRound, Loader2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -22,7 +23,7 @@ export default function ChangePasswordDialog({ triggerClassName }: { triggerClas
     if (password !== confirm) return toast.error('As senhas não conferem');
     setLoading(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const { data: { user } } = await getVerifiedUser();
       if (!user?.email) throw new Error('Sessão expirada. Entre novamente.');
       const { error: signErr } = await supabase.auth.signInWithPassword({ email: user.email, password: current });
       if (signErr) throw new Error('Senha atual incorreta');

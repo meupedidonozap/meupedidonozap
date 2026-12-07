@@ -1,7 +1,19 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { getVerifiedUser } from '@/lib/authSession';
 import { supabase } from '@/integrations/supabase/client';
 import { checkinPolicy } from '@/lib/checkinPolicy';
 import { openVisitToFinish } from '@/lib/visitStatus';
+import { isNetworkFailure } from '@/lib/networkFailure';
+import { enqueueVisit, listVisitQueue, newVisitId, queuedVisitRow, updateQueuedVisit, type QueuedVisit } from '@/lib/visitQueue';
+
+/** Dados extras para guardar o atendimento no aparelho quando não há internet (DiColore). */
+export interface OfflineVisitInput {
+  /** Já se sabe que não há conexão: guarda direto, sem tentar o servidor. */
+  offline?: boolean;
+  customerName: string;
+  reference: { lat: number; lng: number } | null;
+  radius: number;
+}
 
 export function useCheckinPolicy(storeId: string) {
   return useQuery({
@@ -53,7 +65,7 @@ export function useCustomerVisits(storeId: string | undefined, opts?: { onlyMine
       if (!storeId) return [];
       let userId: string | null = null;
       if (opts?.onlyMine) {
-        const { data: { user } } = await supabase.auth.getUser();
+        const { data: { user } } = await getVerifiedUser();
         if (!user) throw new Error('Entre novamente para consultar seus atendimentos.');
         userId = user?.id ?? null;
       }
@@ -84,7 +96,7 @@ export interface OpenVisitToFinish { visit: CustomerVisit; customerName: string 
 
 /** Check-in do próprio usuário ainda sem checkout nesta loja, lido na hora do toque. */
 export async function fetchMyOpenVisit(storeId: string): Promise<OpenVisitToFinish | null> {
-  const { data: { user }, error: authErr } = await supabase.auth.getUser();
+  const { data: { user }, error: authErr } = await getVerifiedUser();
   if (authErr || !user) throw new Error('Sessão expirada. Faça login novamente.');
   const { data, error } = await supabase.from('customer_visits').select('*')
     .eq('store_id', storeId).eq('seller_user_id', user.id).is('checked_out_at', null)
@@ -104,32 +116,52 @@ export function useCheckIn() {
       storeId: string;
       customerProfileId: string;
       sellerCode: string | null;
-      lat: number;
-      lng: number;
-      distanceMeters: number;
+      /** null só no check-in guardado sem internet e sem GPS. */
+      lat: number | null;
+      lng: number | null;
+      distanceMeters: number | null;
       outOfRangeReason?: string | null;
       outOfRangeNotes?: string | null;
+      queue?: OfflineVisitInput;
     }) => {
-      const { data: { user }, error: authErr } = await supabase.auth.getUser();
+      const { data: { user }, error: authErr } = await getVerifiedUser();
       if (authErr || !user) throw new Error('Sessão expirada. Faça login novamente.');
-      const { data, error } = await supabase
-        .from('customer_visits')
-        .insert({
-          store_id: input.storeId,
-          seller_user_id: user.id,
-          seller_code: input.sellerCode,
-          customer_profile_id: input.customerProfileId,
-          checked_in_at: new Date().toISOString(),
-          checkin_lat: input.lat,
-          checkin_lng: input.lng,
-          distance_meters_at_checkin: Math.round(input.distanceMeters),
-          out_of_range_reason: input.outOfRangeReason ?? null,
-          out_of_range_notes: input.outOfRangeNotes ?? null,
-        })
-        .select()
-        .single();
-      if (error) throw error;
-      return data as CustomerVisit;
+      const id = newVisitId();
+      const checkedInAt = new Date().toISOString();
+      const hasPosition = input.lat != null && input.lng != null;
+      if (!input.queue?.offline && hasPosition) {
+        const { data, error } = await supabase
+          .from('customer_visits')
+          .insert({
+            id,
+            store_id: input.storeId,
+            seller_user_id: user.id,
+            seller_code: input.sellerCode,
+            customer_profile_id: input.customerProfileId,
+            checked_in_at: checkedInAt,
+            checkin_lat: input.lat,
+            checkin_lng: input.lng,
+            distance_meters_at_checkin: Math.round(input.distanceMeters ?? 0),
+            out_of_range_reason: input.outOfRangeReason ?? null,
+            out_of_range_notes: input.outOfRangeNotes ?? null,
+          })
+          .select()
+          .single();
+        if (!error) return data as CustomerVisit;
+        // Recusa do servidor aparece para o vendedor; só queda de rede vai para o aparelho.
+        if (!input.queue || !isNetworkFailure(error)) throw error;
+      }
+      if (!input.queue) throw new Error('Localização GPS válida é obrigatória no check-in.');
+      const item: QueuedVisit = {
+        id, storeId: input.storeId, userId: user.id, customerProfileId: input.customerProfileId,
+        customerName: input.queue.customerName, sellerCode: input.sellerCode, checkedInAt,
+        lat: input.lat, lng: input.lng, distanceMeters: input.distanceMeters,
+        reference: input.queue.reference, radius: input.queue.radius,
+        outOfRangeReason: input.outOfRangeReason ?? null, outOfRangeNotes: input.outOfRangeNotes ?? null,
+        checkinSent: false, status: 'queued',
+      };
+      await enqueueVisit(item);
+      return queuedVisitRow(item) as unknown as CustomerVisit & { pending?: boolean };
     },
     onSuccess: (v) => {
       // The DiColore trigger persists the GPS point only when the customer had none.
@@ -157,11 +189,32 @@ export function useCheckOut() {
       reason?: string;
       notes?: string;
       checkedInAt?: string;
+      queue?: OfflineVisitInput & { storeId: string; customerProfileId: string; sellerCode: string | null };
     }) => {
       const now = new Date();
       const duration = input.checkedInAt
         ? Math.max(0, Math.round((now.getTime() - new Date(input.checkedInAt).getTime()) / 1000))
         : null;
+      const checkout = { at: now.toISOString(), lat: input.lat, lng: input.lng, reason: input.reason ?? null, notes: input.notes ?? null };
+      // Entrada ainda guardada no aparelho: a saída segue junto com ela quando houver internet.
+      const queued = (await listVisitQueue()).find(q => q.id === input.visitId);
+      if (queued) {
+        await updateQueuedVisit(queued.id, { checkout, status: 'queued', lastError: undefined });
+        return queuedVisitRow({ ...queued, checkout }) as unknown as CustomerVisit & { pending?: boolean };
+      }
+      const saveLater = async () => {
+        const { data: { user } } = await getVerifiedUser();
+        if (!user || !input.queue || !input.checkedInAt) throw new Error('Sem internet: não foi possível guardar a saída neste aparelho.');
+        const item: QueuedVisit = {
+          id: input.visitId, storeId: input.queue.storeId, userId: user.id, customerProfileId: input.queue.customerProfileId,
+          customerName: input.queue.customerName, sellerCode: input.queue.sellerCode, checkedInAt: input.checkedInAt,
+          lat: null, lng: null, distanceMeters: null, reference: input.queue.reference, radius: input.queue.radius,
+          checkinSent: true, checkout, status: 'queued',
+        };
+        await enqueueVisit(item);
+        return queuedVisitRow(item) as unknown as CustomerVisit & { pending?: boolean };
+      };
+      if (input.queue?.offline) return saveLater();
       const { data, error } = await supabase
         .from('customer_visits')
         .update({
@@ -175,6 +228,7 @@ export function useCheckOut() {
         .eq('id', input.visitId)
         .select()
         .single();
+      if (error && input.queue && isNetworkFailure(error)) return saveLater();
       if (error) throw error;
       return data as CustomerVisit;
     },
@@ -189,7 +243,7 @@ export function useOpenVisit(storeId: string | undefined) {
   return useQuery({
     queryKey: ['open-visit', storeId],
     queryFn: async () => {
-      const { data: { user } } = await supabase.auth.getUser();
+      const { data: { user } } = await getVerifiedUser();
       if (!user) return null;
       const { data, error } = await supabase
         .from('customer_visits')
@@ -269,7 +323,7 @@ export interface GeoChange {
 }
 
 export async function logGeoChange(input: Omit<GeoChange, 'id' | 'created_at' | 'changed_by' | 'seller_name'> & { seller_name?: string | null }) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getVerifiedUser();
   if (!user) throw new Error('Sessão expirada.');
   let sellerName = input.seller_name ?? null;
   if (!sellerName) {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { getVerifiedUser } from '@/lib/authSession';
 import { useQueryClient } from '@tanstack/react-query';
 import { Save } from 'lucide-react';
 import { toast } from 'sonner';
@@ -17,7 +18,7 @@ export default function StoreRulesSettings({ store }: { store: any }) {
   async function save() {
     setSaving(true);
     try {
-      const { data: auth, error: authError } = await supabase.auth.getUser();
+      const { data: auth, error: authError } = await getVerifiedUser();
       if (authError || !auth.user) throw new Error('Faça login novamente.');
       const { data: current, error: readError } = await supabase.from('stores').select('settings').eq('id', store.id).single();
       if (readError) throw readError;

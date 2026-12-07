@@ -368,3 +368,13 @@
 - [x] Enviado no pedido (transportadora_redespacho) e no cadastro DW (transportadora_redespacho_codigo)
 - [ ] Substituir sync_clientes_erp.py no servidor do ERP e liberar leitura da ve001a — depende do usuário
 - [ ] Integrador que grava o pedido no ERP precisa ler o novo campo — depende do responsável pelo integrador
+
+## Trabalho sem internet (DiColore)
+- [x] Falta de internet não desconecta: só sair (ou revogação do servidor) encerra a sessão.
+- [x] Menu e acesso do vendedor continuam sem sinal, com o último acesso autorizado.
+- [x] Check-in e check-out guardados no aparelho e enviados quando o sinal voltar.
+- [x] Check-in sem internet e sem GPS: registrado com a posição de quando o sinal voltar, mesmo longe (escolha do usuário).
+- [x] Pedido novo vai para a fila do aparelho também quando a conexão cai durante a gravação.
+- [ ] Validar em campo com um vendedor (modo avião) após publicar.
+- [ ] Pedido enviado da fila não leva frete e status de pagamento online; depende de decisão do usuário (unificar a gravação).
+

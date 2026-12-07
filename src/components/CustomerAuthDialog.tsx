@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { getVerifiedUser } from '@/lib/authSession';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -178,7 +179,7 @@ export default function CustomerAuthDialog({
     if (error) {
       toast.error(error.message === "Invalid login credentials" ? "Email ou senha incorretos" : error.message);
     } else {
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData } = await getVerifiedUser();
       const uid = authData.user?.id;
       const { data: prof } = uid
         ? await supabase.from("customer_profiles").select("id").eq("user_id", uid).eq("store_id", storeId).maybeSingle()
@@ -249,7 +250,7 @@ export default function CustomerAuthDialog({
         setLoading(true);
         const { error: loginErr } = await signIn(scopedEmail, registerData.password);
         if (!loginErr) {
-          const { data: authData } = await supabase.auth.getUser();
+          const { data: authData } = await getVerifiedUser();
           const uid = authData.user?.id;
           const { data: prof } = uid
             ? await supabase

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { getVerifiedUser } from '@/lib/authSession';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -124,7 +125,7 @@ export default function AttendanceDashboard({ storeId, scopeCodes }: { storeId: 
     if (!validSettings(config)) { setMessage('Informe metas válidas e um prazo entre 1 e 3650 dias.'); return; }
     setSaving(true); setMessage('');
     try {
-      const { data: auth, error: authError } = await supabase.auth.getUser();
+      const { data: auth, error: authError } = await getVerifiedUser();
       if (authError || !auth.user) throw new Error('Entre novamente para salvar.');
       const { data: saved, error } = await supabase.rpc('save_attendance_settings', { p_store_id: storeId, p_settings: JSON.parse(JSON.stringify(config)) });
       if (error) throw error;

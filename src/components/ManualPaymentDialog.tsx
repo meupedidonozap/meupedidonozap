@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { getVerifiedUser } from '@/lib/authSession';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -17,7 +18,7 @@ export default function ManualPaymentDialog({ order, onClose }: { order: { id: s
     if (!order) return;
     setBusy(true);
     try {
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      const { data: { user }, error: authError } = await getVerifiedUser();
       if (authError || !user) throw new Error('Faça login novamente.');
       const { error } = await supabase.rpc('record_manual_order_payment', { p_order_id: order.id, p_method: method, p_note: note });
       if (error) throw error;

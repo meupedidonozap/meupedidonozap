@@ -1,6 +1,8 @@
 import { useIsRestoring, useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from './useAuth';
+import { useEffect, useMemo, useState } from 'react';
+import { ACCESS_GRACE_MS, offlineAccessFallback, readAccessSnapshot, saveAccessSnapshot, usesOfflineAccess } from '@/lib/offlineAccess';
 
 export interface StorePermissions {
   can_view_service_orders: boolean;
@@ -89,7 +91,7 @@ export async function loadStoreAccess(storeId: string, userId: string) {
 export function useStoreAdmin(storeId: string | undefined) {
   const { user, loading: authLoading } = useAuth();
   const restoring = useIsRestoring();
-  const { data, isPending, error, refetch } = useQuery({
+  const { data, isPending, error, refetch, fetchStatus } = useQuery({
     // Ignore previously persisted partial identities; this result lives in memory only.
     queryKey: ['store-access', storeId, user?.id, 'identity-v2'],
     queryFn: async () => {
@@ -102,8 +104,29 @@ export function useStoreAdmin(storeId: string | undefined) {
     networkMode: 'online',
     refetchOnWindowFocus: true,
   });
+  // DiColore em campo: a última resposta autorizada fica no aparelho, por conta e loja, e só é
+  // usada quando o servidor não pôde ser consultado; toda resposta dele a substitui.
+  const offlineAccess = usesOfflineAccess();
+  const userId = user?.id;
+  useEffect(() => {
+    if (offlineAccess && data && userId && storeId) saveAccessSnapshot(storeId, userId, data);
+  }, [offlineAccess, data, userId, storeId]);
+  const paused = fetchStatus === 'paused';
+  // Com sinal fraco a consulta fica sem resposta: passada a espera, vale o último acesso autorizado.
+  const waiting = offlineAccess && !!userId && !!storeId && !data;
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!waiting) return;
+    const timer = setTimeout(() => setSlow(true), ACCESS_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, userId, storeId]);
+  const fallback = useMemo(() => offlineAccessFallback({
+    enabled: offlineAccess && !!userId && !!storeId, hasData: !!data, unreachable: paused || slow, error,
+    snapshot: offlineAccess && userId && storeId ? readAccessSnapshot<NonNullable<typeof data>>(storeId, userId) : undefined,
+  }), [offlineAccess, userId, storeId, data, paused, slow, error]);
   // A previous user's response must not survive an account change or logout.
-  const access = user ? data : undefined;
+  const access = user ? data ?? fallback : undefined;
   const permissions = access?.permissions ?? NO_PERMS;
   const hasAnyPermission = Object.values(permissions).some(Boolean);
   const hasAccess = !!access && (access.isAdmin || (access.isStoreUser && (hasAnyPermission || access.sellerCodes.length > 0)));
@@ -120,6 +143,6 @@ export function useStoreAdmin(storeId: string | undefined) {
     erpCode: access?.erpCode || '',
     accessError: !access ? error : null,
     retryAccess: refetch,
-    loading: authLoading || (!!user && !!storeId && (restoring || isPending)),
+    loading: authLoading || (!!user && !!storeId && !fallback && (restoring || isPending)),
   };
 }

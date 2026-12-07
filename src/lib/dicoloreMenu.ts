@@ -28,7 +28,7 @@ export function dicoloreMenuPath(section: DicoloreMenuSection, isStaff: boolean)
   return `/dicolore/vendedor/${section}`;
 }
 
-/** Persisted authorization must never decide the current user's navigation. */
+/** The query cache never persists authorization; the offline fallback lives in offlineAccess.ts and is used only when the server is unreachable. */
 export function isAccessQuery(key: readonly unknown[]) {
   return key[0] === 'store-access' || key[0] === 'seller-mode';
 }

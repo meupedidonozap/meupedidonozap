@@ -24,7 +24,11 @@ import {
   DEFAULT_VISIT_REASONS, formatDuration, type CustomerVisit,
   OUT_OF_RANGE_REASONS, logGeoChange, reverseGeocode, fetchMyOpenVisit, type OpenVisitToFinish,
 } from '@/hooks/useCustomerVisits';
-import { isUnattendedCustomer } from '@/lib/visitStatus';
+import { isUnattendedCustomer, openVisitToFinish } from '@/lib/visitStatus';
+import { hasConnection, isNetworkFailure } from '@/lib/networkFailure';
+import { applyQueuedVisits } from '@/lib/visitQueue';
+import { storedAuthUser } from '@/lib/authSession';
+import { useVisitQueue } from '@/hooks/useVisitQueue';
 import { checkinDecision, checkinDistance } from '@/lib/checkinPolicy';
 import CheckinGuardDialogs from '@/components/CheckinGuardDialogs';
 import { useCheckinPolicy } from '@/hooks/useCustomerVisits';
@@ -153,8 +157,13 @@ export default function CheckinDialog({
   );
   // Gestor/admin (sem carteira) enxerga visitas de toda a equipe.
   const onlyMine = sellerCodes.length > 0;
-  const { data: periodVisits = [] } = useCustomerVisits(storeId, { onlyMine, sinceIso });
-  const { data: allVisits = [] } = useCustomerVisits(storeId, { onlyMine });
+  const { data: serverPeriodVisits } = useCustomerVisits(storeId, { onlyMine, sinceIso });
+  const { data: serverAllVisits } = useCustomerVisits(storeId, { onlyMine });
+  // Atendimentos guardados no aparelho (sem internet) aparecem junto com os do servidor.
+  const visitQueue = useVisitQueue(storeId);
+  const offlineRef = useRef(false);
+  const allVisits = useMemo(() => applyQueuedVisits(serverAllVisits ?? [], visitQueue.queue), [serverAllVisits, visitQueue.queue]);
+  const periodVisits = useMemo(() => applyQueuedVisits(serverPeriodVisits ?? [], visitQueue.queue, { sinceIso }), [serverPeriodVisits, visitQueue.queue, sinceIso]);
   const { data: selectedVisits = [], isLoading: visitsLoading, isError: visitsError, refetch: retryVisits } = useCustomerVisits(storeId, {
     onlyMine, sinceIso: visitBounds.from + 'T00:00:00-03:00', untilIso: visitEnd,
     enabled: enhanced && tab === 'atendimentos' && validVisitPeriod,
@@ -258,9 +267,12 @@ export default function CheckinDialog({
       return null;
     });
     try {
+      // DiColore: sem conexão o atendimento é guardado no aparelho e enviado quando o sinal voltar.
+      const offline = pointPolicy.fixesPoint && !(await hasConnection());
+      offlineRef.current = offline;
       if (pointPolicy.singleOpenVisit) {
         // Um check-in por vez: com outro aberto, pergunta se deseja finalizá-lo e não registra o novo.
-        const openVisit = await fetchMyOpenVisit(storeId);
+        const openVisit = await findOpenVisit(offline);
         if (openVisit) { setOpenElsewhere(openVisit); return; }
       }
       let geo = c.geo_lat != null && c.geo_lng != null
@@ -268,7 +280,11 @@ export default function CheckinDialog({
         : pointPolicy.fixesPoint ? null : await geocodeAddress(fullAddress(c));
 
       const my = await positionPromise;
-      if (!my) { setGpsHelp({ kind: geoErr, customer: c }); return; }
+      if (!my) {
+        // Sem internet e sem GPS: guarda no aparelho e registra com a posição de quando o sinal voltar.
+        if (offline) { await finishCheckIn(c, null, null); return; }
+        setGpsHelp({ kind: geoErr, customer: c }); return;
+      }
 
 
       if (!geo && !pointPolicy.fixesPoint) {
@@ -303,20 +319,45 @@ export default function CheckinDialog({
     }
   }
 
+  /** Check-in aberto do próprio usuário: servidor quando há conexão, aparelho quando não há. */
+  async function findOpenVisit(offline: boolean): Promise<OpenVisitToFinish | null> {
+    const myId = storedAuthUser()?.id;
+    const local = () => {
+      const visit = openVisitToFinish(allVisits.filter(v => v.seller_user_id === myId));
+      return visit ? { visit, customerName: customers.find(c => c.id === visit.customer_profile_id)?.name || 'outro cliente' } : null;
+    };
+    if (offline) return local();
+    try {
+      const open = await fetchMyOpenVisit(storeId);
+      // Saída já feita sem internet e ainda não enviada: essa visita está encerrada para o vendedor.
+      if (open && !visitQueue.queue.some(q => q.id === open.visit.id && q.checkout)) return open;
+      const waiting = visitQueue.queue.find(q => !q.checkinSent && !q.checkout);
+      return waiting ? local() : null;
+    } catch (e) {
+      if (isNetworkFailure(e)) return local();
+      throw e;
+    }
+  }
+
   async function finishCheckIn(
-    c: CustomerRow, my: { lat: number; lng: number }, dist: number,
+    c: CustomerRow, my: { lat: number; lng: number } | null, dist: number | null,
     oor?: { reason: string; notes: string },
   ) {
-    await checkIn.mutateAsync({
+    const saved = await checkIn.mutateAsync({
       storeId,
       customerProfileId: c.id,
       sellerCode: c.seller_code || null,
-      lat: my.lat,
-      lng: my.lng,
+      lat: my?.lat ?? null,
+      lng: my?.lng ?? null,
       distanceMeters: dist,
       outOfRangeReason: oor?.reason ?? null,
       outOfRangeNotes: oor?.notes || null,
+      queue: pointPolicy?.fixesPoint ? {
+        offline: offlineRef.current, customerName: c.name, radius: maxDistanceMeters,
+        reference: c.geo_lat != null && c.geo_lng != null ? { lat: Number(c.geo_lat), lng: Number(c.geo_lng) } : null,
+      } : undefined,
     });
+    const pending = !!(saved as { pending?: boolean }).pending;
     qc.invalidateQueries({ queryKey: ['open-visit', storeId] });
     if (keepSelection.current !== c.id) onCustomerSelected?.({
       id: c.id, name: c.name, customerCode: c.customer_code, whatsapp: c.whatsapp,
@@ -324,7 +365,9 @@ export default function CheckinDialog({
       address: c.address, number: c.number, sellerCode: c.seller_code, storeId,
       priceTable: c.price_table,
     } as unknown as SellerCustomer);
-    toast.success(`Check-in registrado em ${c.name}.`);
+    if (!pending) toast.success(`Check-in registrado em ${c.name}.`);
+    else if (my) toast.info(`Sem internet: check-in em ${c.name} guardado no aparelho. Será enviado quando o sinal voltar.`, { duration: 8000 });
+    else toast.info(`Sem internet e sem GPS: check-in em ${c.name} guardado no aparelho. Será registrado com a sua posição quando o sinal voltar.`, { duration: 10000 });
   }
 
   async function confirmFirstPoint() {
@@ -426,7 +469,13 @@ export default function CheckinDialog({
     let my: { lat: number; lng: number } | null = null;
     try { my = await getCurrentPosition(); } catch { my = null; }
     try {
+      const offline = !!pointPolicy?.fixesPoint && !(await hasConnection());
       const v = await checkOut.mutateAsync({
+        queue: pointPolicy?.fixesPoint ? {
+          offline, storeId, customerProfileId: checkoutVisit.customer_profile_id, sellerCode: checkoutVisit.seller_code,
+          customerName: customers.find(c => c.id === checkoutVisit.customer_profile_id)?.name || 'Cliente',
+          reference: null, radius: maxDistanceMeters,
+        } : undefined,
         visitId: checkoutVisit.id,
         lat: my?.lat ?? null,
         lng: my?.lng ?? null,
@@ -435,7 +484,8 @@ export default function CheckinDialog({
         checkedInAt: checkoutVisit.checked_in_at,
       });
       qc.invalidateQueries({ queryKey: ['open-visit', storeId] });
-      toast.success(`Visita encerrada. Tempo total: ${formatDuration(v.duration_seconds)}.`);
+      if ((v as { pending?: boolean }).pending) toast.info(`Sem internet: saída guardada no aparelho (${formatDuration(v.duration_seconds)}). Será enviada quando o sinal voltar.`, { duration: 8000 });
+      else toast.success(`Visita encerrada. Tempo total: ${formatDuration(v.duration_seconds)}.`);
       setCheckoutVisit(null);
     } catch (e: any) {
       toast.error(e.message || 'Não foi possível encerrar a visita.');
@@ -452,6 +502,16 @@ export default function CheckinDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-3xl max-h-[92vh] overflow-hidden flex flex-col">
           <DialogHeader><DialogTitle>Atendimento — Check-in de clientes</DialogTitle></DialogHeader>
+          {visitQueue.queue.length > 0 && (
+            <div role="status" className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-amber-400/60 bg-amber-50 px-3 py-2 text-sm dark:bg-amber-950/30">
+              <span>{visitQueue.queue.length} atendimento(s) guardado(s) neste aparelho, aguardando internet.</span>
+              <Button size="sm" variant="outline" disabled={visitQueue.syncing} onClick={async () => {
+                const sent = await visitQueue.sync();
+                if (sent) toast.success(`${sent} atendimento(s) enviado(s).`);
+                else toast.info('Ainda sem conexão para enviar. O envio é automático quando o sinal voltar.');
+              }}>Enviar agora</Button>
+            </div>
+          )}
 
           <Tabs value={tab} onValueChange={setTab} className="flex-1 min-h-0 overflow-hidden flex flex-col">
             <TabsList className="w-full shrink-0">

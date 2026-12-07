@@ -1,1 +1,7 @@
-{"stores": ["dicolore"], "release": "2026-12-07-nf-cancelada-pedido", "message": "Pedidos com nota fiscal cancelada no ERP deixam de aparecer em Pedidos e não entram mais nos resultados."}
+{
+  "stores": [
+    "dicolore"
+  ],
+  "release": "2026-12-07-sem-internet",
+  "message": "Ficar sem internet não desconecta mais. Check-in, check-out e pedidos feitos sem sinal ficam guardados no aparelho e são enviados quando a conexão voltar."
+}

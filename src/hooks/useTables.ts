@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { getVerifiedUser } from '@/lib/authSession';
 import { supabase } from '@/integrations/supabase/client';
 import type { RestaurantTable, TableSession, TableTab, TabItem } from '@/types';
 
@@ -92,7 +93,7 @@ export function useOpenTable() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: { storeId: string; tableId: string }) => {
-      const { data: { user } } = await supabase.auth.getUser();
+      const { data: { user } } = await getVerifiedUser();
       const { data, error } = await (supabase as any).from('table_sessions').insert({
         store_id: input.storeId, table_id: input.tableId, status: 'aberta', opened_by: user?.id,
       }).select().single();
