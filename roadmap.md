@@ -1,5 +1,11 @@
 # Roadmap
 
+## NF cancelada (101) cancela o pedido DiColore
+- [x] Sincronização: NF 101 não é gravada, sai dos resultados e cancela o pedido sem outra NF válida; 6 testes passaram
+- [x] Pedido ERP 718594 marcado como cancelado (NF 204797) e duas NFs 101 antigas removidas
+- [ ] Fazer as NFs canceladas chegarem do ERP automaticamente — depende do resultado das duas consultas no banco do ERP enviadas ao usuário
+- [ ] Publicar às 17:30, para o aviso chegar aos vendedores só nesse horário — depende de publicação pelo usuário
+
 ## Títulos e comissão por vendedor da venda DiColore
 - [x] Autorizar e apresentar títulos pelo representante do título, preservando clientes, administradores e outras lojas; leitura autorizada otimizada para evitar timeout
 - [x] Renovar cache de títulos; 15 testes passaram e acesso real de João Muller mostrou somente representante 335, com 25 títulos pagos em novembro/2026, R$5.386,22 líquido e R$25,23 juros; computador/celular sem erros ou overflow

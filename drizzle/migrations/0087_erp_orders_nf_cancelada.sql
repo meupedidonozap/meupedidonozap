@@ -1,0 +1,2 @@
+ALTER TABLE public.erp_orders ADD COLUMN IF NOT EXISTS nf_cancelada text;
+COMMENT ON COLUMN public.erp_orders.nf_cancelada IS 'Número da NF cancelada (status 101) deste pedido; enquanto preenchido e sem nova NF válida, o pedido fica com status C.';

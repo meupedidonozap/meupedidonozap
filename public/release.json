@@ -1,1 +1,1 @@
-{"stores": ["dicolore"], "release": "2026-12-07-titulos-vendedor-venda", "message": "Os títulos agora consideram o vendedor responsável pela venda, com a base de comissão dos títulos pagos sem juros."}
+{"stores": ["dicolore"], "release": "2026-12-07-nf-cancelada-pedido", "message": "Pedidos com nota fiscal cancelada no ERP deixam de aparecer em Pedidos e não entram mais nos resultados."}

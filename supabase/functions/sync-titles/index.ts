@@ -3,6 +3,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { unzipSync } from "npm:fflate@0.8.2";
 import { z } from "npm:zod@3.23.8";
 import { ERP_CANCEL_REASON, siteOrdersToCancel } from "./missingOrders.ts";
+import { applyCancelledInvoice, isCancelledInvoice, NF_CANCEL_REASON, ordersCancelledByInvoice } from "./cancelledInvoices.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -273,11 +274,48 @@ Deno.serve(async (req) => {
     condicao_pagamento_codigo: invoice.condicao_pagamento_codigo || null,
     total_quantidade_un_1_faturada: invoice.total_quantidade_un_1_faturada,
   }));
-  for (let i = 0; i < invoiceRows.length; i += 500) {
-    const chunk = invoiceRows.slice(i, i + 500);
+  // NF cancelada (status 101) não é faturamento: sai do MPZ (resultados, notas, itens) e cancela o pedido que a gerou.
+  const cancelledInvoices = invoiceRows.filter((r) => isCancelledInvoice(r.status));
+  const validInvoices = invoiceRows.filter((r) => !isCancelledInvoice(r.status));
+  for (let i = 0; i < validInvoices.length; i += 500) {
+    const chunk = validInvoices.slice(i, i + 500);
     const { error } = await supabase.from("customer_invoices").upsert(chunk, { onConflict: "store_id,external_key" });
     if (error) return json({ error: `Falha ao gravar notas fiscais: ${error.message}`, invoicesUpserted }, 500);
     invoicesUpserted += chunk.length;
+  }
+  let invoicesCancelled = 0, ordersCancelledByNf = 0;
+  if (cancelledInvoices.length) {
+    const keys = cancelledInvoices.map((r) => r.external_key);
+    for (let i = 0; i < keys.length; i += 200) {
+      const part = keys.slice(i, i + 200);
+      const { error: e1 } = await supabase.from("customer_invoice_items").delete().eq("store_id", store.id).in("invoice_key", part);
+      if (e1) return json({ error: `Falha ao remover itens de NF cancelada: ${e1.message}` }, 500);
+      const { data, error } = await supabase.from("customer_invoices").delete().eq("store_id", store.id).in("external_key", part).select("id");
+      if (error) return json({ error: `Falha ao remover NF cancelada: ${error.message}` }, 500);
+      invoicesCancelled += (data || []).length;
+    }
+    // Pedido refaturado (tem outra NF válida) continua valendo.
+    const pedidos = [...new Set(cancelledInvoices.map((r) => r.pedido_codigo).filter((p) => p && p !== "0"))];
+    const validKeys: string[] = [];
+    for (let i = 0; i < pedidos.length; i += 200) {
+      const { data, error } = await supabase.from("customer_invoices").select("filial_codigo, pedido_codigo")
+        .eq("store_id", store.id).in("pedido_codigo", pedidos.slice(i, i + 200));
+      if (error) return json({ error: `Falha ao conferir notas do pedido: ${error.message}` }, 500);
+      for (const d of data || []) validKeys.push(orderKeyOf(d.filial_codigo, d.pedido_codigo));
+    }
+    const toCancel = ordersCancelledByInvoice(cancelledInvoices, validKeys);
+    for (const [key, nf] of toCancel) {
+      const { data, error } = await supabase.from("erp_orders").update({ status: "C", nota_fiscal_numero: null, nf_cancelada: nf })
+        .eq("store_id", store.id).eq("external_key", key).select("id");
+      if (error) return json({ error: `Falha ao cancelar pedido da NF cancelada: ${error.message}` }, 500);
+      ordersCancelledByNf += (data || []).length;
+    }
+    const codes = [...toCancel.keys()].map((k) => k.split("|")[1]);
+    for (let i = 0; i < codes.length; i += 200) {
+      const { error } = await supabase.from("orders").update({ status: "cancelado", erp_error: NF_CANCEL_REASON })
+        .eq("store_id", store.id).in("erp_order_code", codes.slice(i, i + 200)).not("status", "in", "(cancelado,orcamento)");
+      if (error) console.error("NF cancelada: pedido do site não cancelado", error.message);
+    }
   }
 
   // 3) Boletos
@@ -345,8 +383,18 @@ Deno.serve(async (req) => {
       if (c) r.cliente_codigo = c;
     }
   }
-  for (let i = 0; i < orderRows.length; i += 500) {
-    const chunk = orderRows.slice(i, i + 500);
+  // Pedido com NF cancelada continua cancelado quando a view o devolve só com a OF; uma NF nova o reabre.
+  const cancelledNf = new Map<string, string>();
+  const orderKeys = orderRows.map((r) => r.external_key);
+  for (let i = 0; i < orderKeys.length; i += 300) {
+    const { data, error } = await supabase.from("erp_orders").select("external_key, nf_cancelada")
+      .eq("store_id", store.id).not("nf_cancelada", "is", null).in("external_key", orderKeys.slice(i, i + 300));
+    if (error) return json({ error: `Falha ao conferir NFs canceladas: ${error.message}` }, 500);
+    for (const d of data || []) cancelledNf.set(d.external_key, d.nf_cancelada);
+  }
+  const finalOrderRows = orderRows.map((r) => applyCancelledInvoice(r, cancelledNf.get(r.external_key)));
+  for (let i = 0; i < finalOrderRows.length; i += 500) {
+    const chunk = finalOrderRows.slice(i, i + 500);
     const { error } = await supabase.from("erp_orders").upsert(chunk, { onConflict: "store_id,external_key" });
     if (error) return json({ error: `Falha ao gravar pedidos: ${error.message}`, ordersUpserted }, 500);
     ordersUpserted += chunk.length;
@@ -433,5 +481,5 @@ Deno.serve(async (req) => {
     }
   }
 
-  return json({ ok: true, titlesUpserted, invoicesUpserted, boletosSaved, ordersUpserted, orderItemsSaved, invoiceItemsSaved, invoiceItemsMissing: invoiceItemsMissing.slice(0, 100), boletoErrors: boletoErrors.slice(0, 50) });
+  return json({ ok: true, titlesUpserted, invoicesUpserted, invoicesCancelled, ordersCancelledByNf, boletosSaved, ordersUpserted, orderItemsSaved, invoiceItemsSaved, invoiceItemsMissing: invoiceItemsMissing.slice(0, 100), boletoErrors: boletoErrors.slice(0, 50) });
 });

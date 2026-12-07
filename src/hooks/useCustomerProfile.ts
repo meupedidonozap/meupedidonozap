@@ -212,7 +212,7 @@ export function useCustomerErpOrders(storeId: string | undefined, customerCode?:
     queryKey: ['customer-erp-orders', storeId, code],
     queryFn: async () => {
       const { data, error } = await supabase.from('erp_orders').select('*')
-        .eq('store_id', storeId!).eq('cliente_codigo', code)
+        .eq('store_id', storeId!).eq('cliente_codigo', code).neq('status', 'C')
         .order('data_emissao', { ascending: false }).limit(500);
       if (error) throw error;
       return data || [];

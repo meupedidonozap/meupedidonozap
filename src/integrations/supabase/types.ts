@@ -1423,6 +1423,7 @@ export type Database = {
           external_key: string
           filial_codigo: string
           id: string
+          nf_cancelada: string | null
           nota_fiscal_numero: string | null
           observacao: string | null
           operacao_codigo: string | null
@@ -1453,6 +1454,7 @@ export type Database = {
           external_key: string
           filial_codigo?: string
           id?: string
+          nf_cancelada?: string | null
           nota_fiscal_numero?: string | null
           observacao?: string | null
           operacao_codigo?: string | null
@@ -1482,6 +1484,7 @@ export type Database = {
           external_key?: string
           filial_codigo?: string
           id?: string
+          nf_cancelada?: string | null
           nota_fiscal_numero?: string | null
           observacao?: string | null
           operacao_codigo?: string | null
