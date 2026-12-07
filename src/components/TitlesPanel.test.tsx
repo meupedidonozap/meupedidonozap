@@ -11,7 +11,8 @@ vi.mock('@/hooks/useDicoloreRefresh', () => ({ useDicoloreRefresh: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { success: mock.success, error: mock.error } }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: mock.from } }));
 
-import TitlesPanel from './TitlesPanel';
+import TitlesPanel, { netPaid } from './TitlesPanel';
+import { matchesInvoiceSeller } from '@/lib/invoiceSeller';
 import { previewOrderPdf, subscribeOrderPdf } from '@/lib/orderPdfPreview';
 import { deliverOrderPdfFile } from '@/lib/shareOrderPdf';
 
@@ -121,5 +122,53 @@ describe('Boleto delivery from TitlesPanel', () => {
     expect(mock.save).not.toHaveBeenCalled();
     expect(mock.share).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Boleto' })).toBeEnabled();
+  });
+});
+
+describe('DiColore title sale representative and commission', () => {
+  const paid = (seller: string, net: number, interest: number) => ({
+    vendedor_codigo: seller, valor_total: net, valor_pago_liquido: net,
+    valor_pago: net + interest, valor_juros: interest,
+  });
+
+  it('João Muller 335 excludes titles sold by 293 and 53 even when their clients are now in his portfolio', () => {
+    const titles = [paid('335', 5386.22, 25.23), paid('293', 2000, 80), paid('53', 592.24, 26.92)];
+    const own = titles.filter(t => matchesInvoiceSeller(t.vendedor_codigo, ['335']));
+    expect(own).toHaveLength(1);
+    expect(own.reduce((sum, t) => sum + netPaid(t), 0)).toBe(5386.22);
+    expect(own.reduce((sum, t) => sum + t.valor_pago, 0)).toBe(5411.45);
+  });
+
+  it('commission uses paid net without interest, not the gross payment', () => {
+    expect(netPaid(paid('335', 5386.22, 25.23))).toBe(5386.22);
+  });
+
+  it('normalizes representative 0335 and preserves linked telesales sellers', () => {
+    expect(matchesInvoiceSeller('0335', ['335'])).toBe(true);
+    expect(matchesInvoiceSeller('293', ['335', '293'])).toBe(true);
+    expect(matchesInvoiceSeller('53', ['335', '293'])).toBe(false);
+  });
+
+  it('preserves unrestricted admin/customer reads and denies a seller without assigned codes', () => {
+    expect(matchesInvoiceSeller('293', undefined)).toBe(true);
+    expect(matchesInvoiceSeller('335', [])).toBe(false);
+  });
+
+  it('filters another representative out of the actual panel result', async () => {
+    mock.from.mockImplementation(() => {
+      const q = {
+        select: vi.fn(() => q), eq: vi.fn(() => q), order: vi.fn(() => q), range: vi.fn(() => q),
+        then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: [
+          { ...paid('0335', 5386.22, 25.23), id: 'own', codigo: '335-sale', status: 'PAGO', data_quitacao: '2026-11-10' },
+          { ...paid('293', 2000, 80), id: 'other', codigo: '293-sale', status: 'PAGO', data_quitacao: '2026-11-10' },
+        ], error: null }).then(resolve),
+      };
+      return q;
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    render(<QueryClientProvider client={client}><TitlesPanel storeId="dicolore-test" customerCode="97169" saleSellerCodes={['335']} /></QueryClientProvider>);
+    await waitFor(() => expect(client.getQueryCache().getAll()[0]?.state.status).toBe('success'));
+    const result = client.getQueryCache().getAll()[0]?.state.data as Array<{ vendedor_codigo: string }>;
+    expect(result.map(t => t.vendedor_codigo)).toEqual(['0335']);
   });
 });

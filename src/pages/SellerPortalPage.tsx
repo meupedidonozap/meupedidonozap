@@ -405,6 +405,7 @@ export default function SellerPortalPage() {
             storeId={store.id}
             sellerCodes={codes}
             startDate={store.settings.titlesStartDate}
+            saleSellerCodes={store.slug === 'dicolore' && !seller.isAdmin ? seller.sellerCodes : undefined}
             dateField={store.settings.titlesDateField}
             company={store.settings.titlesCompany}
           />

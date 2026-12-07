@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { deliverOrderPdfFile } from '@/lib/shareOrderPdf';
+import { matchesInvoiceSeller } from '@/lib/invoiceSeller';
 
 type Filter = 'todos' | 'ABERTO' | 'VENCIDO' | 'PAGO';
 
@@ -29,9 +30,11 @@ export function netPaid(t: any): number {
   return Math.min(Number(t.valor_pago || t.valor_total), Number(t.valor_total));
 }
 
-export default function TitlesPanel({ storeId, sellerCodes, customerCode, startDate, dateField = 'data_vencimento', company, initialFilter = 'todos' }: {
+export default function TitlesPanel({ storeId, sellerCodes, saleSellerCodes, customerCode, startDate, dateField = 'data_vencimento', company, initialFilter = 'todos' }: {
   storeId: string;
   sellerCodes?: string[];
+  /** DiColore: title representative, not the customer's current portfolio. */
+  saleSellerCodes?: string[];
   customerCode?: string;
   startDate?: string;
   dateField?: 'data_emissao' | 'data_vencimento';
@@ -52,8 +55,9 @@ export default function TitlesPanel({ storeId, sellerCodes, customerCode, startD
   const [paidTo, setPaidTo] = useState('');
 
   const { data: titles = [], isLoading } = useQuery({
-    queryKey: ['customer-titles', storeId, (sellerCodes || []).join(','), customerCode, startDate, dateField, term, company],
+    queryKey: ['customer-titles', storeId, (sellerCodes || []).join(','), customerCode, startDate, dateField, term, company, 'sale-representative-v2', saleSellerCodes],
     queryFn: async () => {
+      if (saleSellerCodes?.length === 0) return [];
       // Busca direta no banco: com termo, procura em todo o histórico (sem limite de memória).
       let orFilter = '';
       if (term) {
@@ -81,7 +85,7 @@ export default function TitlesPanel({ storeId, sellerCodes, customerCode, startD
         rows.push(...(data || []));
         if (!data || data.length < pageSize) break;
       }
-      return rows;
+      return rows.filter(t => matchesInvoiceSeller(t.vendedor_codigo, saleSellerCodes));
     },
   });
 
@@ -100,7 +104,8 @@ export default function TitlesPanel({ storeId, sellerCodes, customerCode, startD
     },
   });
 
-  const enriched = useMemo(() => titles.map((t: any) => ({ ...t, _st: effectiveStatus(t), _c: (names as any)[t.cliente_codigo] })), [titles, names]);
+  const enriched = useMemo(() => titles.filter((t: any) => matchesInvoiceSeller(t.vendedor_codigo, saleSellerCodes))
+    .map((t: any) => ({ ...t, _st: effectiveStatus(t), _c: (names as any)[t.cliente_codigo] })), [titles, names, saleSellerCodes]);
   const searched = useMemo(() => {
     const s = search.trim().toLowerCase();
     if (!s) return enriched;

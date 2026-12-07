@@ -4,7 +4,7 @@
 - App-shell updates use the single guarded service-worker registrar and a shared in-memory update signal; refresh never clears auth/cart storage or unrelated messaging workers, preventing data loss and preview caching.
 
 - ERP financial records are mirrored and authorized by normalized customer code; they do not depend on locally-created orders.
-- Sellers/telesales see ERP titles through the customer portfolio; DiColore invoices instead use the invoice representative, enforced in RLS with normalized seller codes. Own customers see their invoices and store/platform admins see all, keeping invoice ownership independent of portfolio transfers.
+- DiColore titles and invoices use their ERP sale representative, enforced in RLS with normalized staff seller codes; other stores' titles retain portfolio access. Own customers and store/platform admins/managers retain access. TitlesPanel versions its cache and rechecks the representative with the shared code matcher, preventing portfolio-era APK data from affecting commission totals.
 - ERP item identity is aligned to its ERP order header by a database trigger; item reads resolve the header customer or an authorized DiColore invoice representative, preventing stale item codes from hiding synchronized items.
 - Store financial display cutoffs live in store settings and filter reads without deleting synchronized history.
 - ERP orders (erp_orders/erp_order_items) are synced by the ERP script via sync-titles, keyed by filial|pedcod, and authorized with the same customer-portfolio rule as titles; the Vendas > Pedidos tab reads them for DiColore.

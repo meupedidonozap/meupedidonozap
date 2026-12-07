@@ -1,5 +1,10 @@
 # Roadmap
 
+## Títulos e comissão por vendedor da venda DiColore
+- [ ] Autorizar e apresentar títulos pelo representante do título, preservando clientes, administradores e outras lojas
+- [ ] Renovar cache de títulos e validar João Muller em novembro/2026 contra o ERP
+- [ ] Disponibilizar a tela atualizada no site — depende de publicação pelo usuário
+
 ## Atualização segura no App e na web
 - [x] Recarregar mesmo quando a consulta ou atualização do worker falha ou fica sem resposta
 - [x] Preservar login, carrinho e caches de notificações; aviso exclusivo DiColore
