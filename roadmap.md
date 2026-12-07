@@ -1,8 +1,8 @@
 # Roadmap
 
 ## Títulos e comissão por vendedor da venda DiColore
-- [ ] Autorizar e apresentar títulos pelo representante do título, preservando clientes, administradores e outras lojas
-- [ ] Renovar cache de títulos e validar João Muller em novembro/2026 contra o ERP
+- [x] Autorizar e apresentar títulos pelo representante do título, preservando clientes, administradores e outras lojas; leitura autorizada otimizada para evitar timeout
+- [x] Renovar cache de títulos; 15 testes passaram e acesso real de João Muller mostrou somente representante 335, com 25 títulos pagos em novembro/2026, R$5.386,22 líquido e R$25,23 juros; computador/celular sem erros ou overflow
 - [ ] Disponibilizar a tela atualizada no site — depende de publicação pelo usuário
 
 ## Atualização segura no App e na web

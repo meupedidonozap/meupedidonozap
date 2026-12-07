@@ -3653,6 +3653,13 @@ export type Database = {
         }[]
       }
       store_tracks_stock: { Args: { _store_id: string }; Returns: boolean }
+      title_sale_representative_keys: {
+        Args: { _user_id: string }
+        Returns: {
+          seller_code: string
+          store_id: string
+        }[]
+      }
       update_store_group_discount_rules: {
         Args: { p_rules: Json; p_store_id: string }
         Returns: undefined

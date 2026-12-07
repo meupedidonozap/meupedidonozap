@@ -603,6 +603,13 @@
       "when": 1796650097318,
       "tag": "0085_dicolore_titles_sale_representative",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796650277529,
+      "tag": "0086_optimize_dicolore_title_scope",
+      "breakpoints": true
     }
   ]
 }
