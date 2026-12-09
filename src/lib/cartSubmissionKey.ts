@@ -14,3 +14,16 @@ export function cartSubmissionKey(storeId: string, customerKey: string, items: A
   }
   return `cart-${h1.toString(36)}${h2.toString(36)}`;
 }
+
+export interface SubmissionAttempt { signature: string; id: string; startedAt: number }
+
+/** Janela em que repetir o mesmo carrinho é tratado como toque repetido, não como pedido novo. */
+export const REPEAT_SUBMIT_WINDOW_MS = 20_000;
+
+// Código único da tentativa de envio: o mesmo carrinho reenviado em poucos segundos
+// (toque duplo, botão ainda visível) reutiliza o código e o banco recusa a cópia.
+// Depois da janela, ou com o carrinho alterado, é um pedido novo de verdade.
+export function resolveSubmissionAttempt(prev: SubmissionAttempt | null, signature: string, now: number, makeId: () => string): SubmissionAttempt {
+  if (prev && prev.signature === signature && now - prev.startedAt >= 0 && now - prev.startedAt < REPEAT_SUBMIT_WINDOW_MS) return prev;
+  return { signature, id: makeId(), startedAt: now };
+}

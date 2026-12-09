@@ -1,6 +1,6 @@
 import { canEditOrder, getOrderOwner, mergeEditedCustomer } from '@/lib/orderOwnership';
 import { getVerifiedUser } from '@/lib/authSession';
-import { cartSubmissionKey } from '@/lib/cartSubmissionKey';
+import { cartSubmissionKey, resolveSubmissionAttempt, type SubmissionAttempt } from '@/lib/cartSubmissionKey';
 import { effectiveMinOrder } from '@/lib/minOrder';
 import { nextFinalizeStep, initialCheckoutStatus, type FinalizeStep } from '@/lib/finalizeEditFlow';
 import { orderPaymentSelection } from '@/lib/orderPaymentSelection';
@@ -665,7 +665,20 @@ export default function CheckoutPage() {
     requestReleaseWhatsApp(store?.slug, `https://wa.me/${number}?text=${encodeURIComponent(text)}`, rw?.win);
   };
 
+  // Trava imediata: o segundo toque é ignorado antes de qualquer consulta, sem esperar a tela redesenhar o botão.
+  const submitLockRef = useRef(false);
+  const submitAttemptRef = useRef<SubmissionAttempt | null>(null);
   const handleSendWhatsApp = async (asQuote = false, opts: { decided?: boolean; release?: boolean; releaseWa?: { win: Window | null; number: string } } = {}) => {
+    if (submitLockRef.current) { opts.releaseWa?.win?.close(); return; }
+    submitLockRef.current = true;
+    try {
+      await runSendWhatsApp(asQuote, opts);
+    } finally {
+      submitLockRef.current = false;
+    }
+  };
+
+  const runSendWhatsApp = async (asQuote = false, opts: { decided?: boolean; release?: boolean; releaseWa?: { win: Window | null; number: string } } = {}) => {
     if (!validateForm()) { opts.releaseWa?.win?.close(); return; }
     if (!opts.decided) {
       const step = nextFinalizeStep({
@@ -947,10 +960,19 @@ export default function CheckoutPage() {
         return;
       }
 
+      // Código único desta tentativa: se o mesmo carrinho chegar duas vezes, o banco grava só uma.
+      submitAttemptRef.current = resolveSubmissionAttempt(
+        submitAttemptRef.current,
+        cartSubmissionKey(store.id,
+          `${orderPayload.customer?.customerCode || orderPayload.customer?.cpfCnpj || formData.name}#${formData.paymentMethod}#${asQuote ? 'q' : 'p'}`,
+          cart.items.map((i: any) => ({ productId: i.productId, variantId: i.variantId, quantity: i.quantity, price: i.price }))),
+        Date.now(), newClientOrderId);
+      orderPayload.clientOrderId = submitAttemptRef.current.id;
+
       if (offline) {
         waWindow?.close();
         await enqueueOrder({
-          id: newClientOrderId(),
+          id: orderPayload.clientOrderId,
           storeId: store.id,
           storeSlug: store.slug,
           customerName: formData.name,
@@ -1000,7 +1022,7 @@ export default function CheckoutPage() {
       }
       clearPendingStockLog(store.id);
       if (created?.__duplicate) {
-        toast.info(`Orçamento já salvo (#${created.order_number}). Nenhuma cópia foi criada.`, { duration: 8000 });
+        toast.info(`${created.status === 'orcamento' ? 'Orçamento' : 'Pedido'} já salvo (#${created.order_number}). Nenhuma cópia foi criada.`, { duration: 8000 });
         opts.releaseWa?.win?.close();
         clearCart(); clearSelectedCustomer();
         navigate(`/${store.slug}`);

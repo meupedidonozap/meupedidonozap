@@ -10,3 +10,22 @@ describe('cartSubmissionKey', () => {
     expect(cartSubmissionKey('s', '98359', items)).not.toBe(cartSubmissionKey('s', '87965', items));
   });
 });
+
+import { resolveSubmissionAttempt, REPEAT_SUBMIT_WINDOW_MS } from './cartSubmissionKey';
+describe('resolveSubmissionAttempt', () => {
+  let n = 0;
+  const makeId = () => `id-${++n}`;
+  it('toque duplo no mesmo carrinho usa o mesmo código (um pedido só)', () => {
+    const first = resolveSubmissionAttempt(null, 'sig', 1000, makeId);
+    const second = resolveSubmissionAttempt(first, 'sig', 1003, makeId);
+    expect(second.id).toBe(first.id);
+  });
+  it('carrinho alterado gera código novo', () => {
+    const first = resolveSubmissionAttempt(null, 'sig', 1000, makeId);
+    expect(resolveSubmissionAttempt(first, 'outro', 1003, makeId).id).not.toBe(first.id);
+  });
+  it('mesmo carrinho depois da janela é pedido novo', () => {
+    const first = resolveSubmissionAttempt(null, 'sig', 1000, makeId);
+    expect(resolveSubmissionAttempt(first, 'sig', 1000 + REPEAT_SUBMIT_WINDOW_MS, makeId).id).not.toBe(first.id);
+  });
+});
