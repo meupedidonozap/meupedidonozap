@@ -1,4 +1,5 @@
 # Project Architecture Rules
+- Results representative selection uses a shared union-of-codes resolver for all metrics and drilldowns, preserving all-sellers and authorized telesales scopes so multi-selection never changes access rules.
 - Customer discount exclusions are store-scoped profile flags omitted by ERP imports; order writes enforce official table prices server-side, and the row-locked recalculation RPC only changes untransmitted quotes/pending orders, preserving identity and ownership.
 
 - App-shell updates use the single guarded service-worker registrar and a shared in-memory update signal; refresh never clears auth/cart storage or unrelated messaging workers, preventing data loss and preview caching.

@@ -9,6 +9,8 @@ import { comparePeriods, monthlyBuckets, type DatedValue, type PeriodCompare } f
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ResultsSellerFilter } from './ResultsSellerFilter';
+import { resultsSellerCodes, type ResultsSellerSelection } from '@/lib/resultsSellerSelection';
 
 type Metric = 'pedidos' | 'vendido' | 'carteira' | 'faturado' | 'visitas' | 'clientes' | 'produtos';
 
@@ -60,7 +62,7 @@ function Change({ v }: { v: number | null }) {
 
 export default function ResultsDrilldown({ storeId, mode, sellerCodes, userId, userEmail, company, erpCode }: Props) {
   const [open, setOpen] = useState<Metric | null>(null);
-  const [adminSeller, setAdminSeller] = useState<string>('all');
+  const [selectedSellers, setSelectedSellers] = useState<ResultsSellerSelection>(null);
   const [period, setPeriod] = useState<string>('atual');
   const multi = period.startsWith('m') ? Number(period.slice(1)) : 0;
   const refDate = useMemo(() => {
@@ -83,12 +85,11 @@ export default function ResultsDrilldown({ storeId, mode, sellerCodes, userId, u
   });
   const mySellerSet = new Set(sellerCodes.map(normCode));
   const selectableSellers = isTv ? (sellers as any[]).filter(s => mySellerSet.has(normCode(s.code))) : (sellers as any[]);
-  const codes = mode === 'admin' ? (adminSeller === 'all' ? [] : [adminSeller])
-    : isTv ? (adminSeller === 'all' ? sellerCodes : [adminSeller]) : sellerCodes;
+  const codes = resultsSellerCodes(mode, selectedSellers, sellerCodes);
   const codeVariants = useMemo(() => Array.from(new Set(codes.flatMap(c => [c, c.replace(/^0+/, ''), c.padStart(2, '0')]).filter(Boolean))), [codes.join(',')]);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['results-drill', storeId, mode, codeVariants.join(','), userEmail, company, since, erpCode],
+    queryKey: ['results-drill', storeId, mode, codeVariants.join(','), userEmail, company, since, erpCode, selectedSellers === null ? 'all' : 'selection'],
     queryFn: async () => {
       let orders: { date: string; value: number; customer: string; key?: string; items?: any[]; seller?: string }[] = [];
       let portfolio: { date: string; value: number; customer: string; key: string; seller: string }[] = [];
@@ -96,7 +97,7 @@ export default function ResultsDrilldown({ storeId, mode, sellerCodes, userId, u
       if (isTv) {
         // Carteira: NFs dos vendedores atendidos. Televendas: NFs de todo pedido emitido pela
         // operadora (pedtelven=S, pedotvcod), de qualquer vendedor; o acesso é decidido no banco.
-        const allSellers = adminSeller === 'all';
+        const allSellers = selectedSellers === null;
         const inv = await fetchAll<any>((f, t) => {
           let q = supabase.from('customer_invoices').select('data_emissao, valor_total_nota_fiscal, filial_codigo, cliente_codigo, pedido_codigo, vendedor_codigo')
             .eq('store_id', storeId).gte('data_emissao', since).order('id').range(f, t);
@@ -200,7 +201,7 @@ export default function ResultsDrilldown({ storeId, mode, sellerCodes, userId, u
   }, [data, sellers, period]);
 
   const { data: topProducts = [], isLoading: prodLoading } = useQuery({
-    queryKey: ['results-products', storeId, mode, codeVariants.join(','), data?.orders.length, period],
+    queryKey: ['results-products', storeId, mode, codeVariants.join(','), data?.orders.length, period, selectedSellers === null ? 'all' : 'selection'],
     enabled: open === 'produtos' && !!data,
     queryFn: async () => {
       const m = new Map<string, { name: string; qty: number; total: number; portfolioQty?: number }>();
@@ -233,8 +234,13 @@ export default function ResultsDrilldown({ storeId, mode, sellerCodes, userId, u
     },
   });
 
-  if (!data && !isLoading) return null;
-  if (isLoading || !cmp || !data) return <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+  const sellerFilter = (mode === 'admin' || isTv) ? (
+    <ResultsSellerFilter sellers={selectableSellers} selection={selectedSellers} onChange={setSelectedSellers}
+      allLabel={isTv ? 'Todos os meus vendedores' : 'Todos os vendedores'} />
+  ) : null;
+
+  if (!data && !isLoading) return <div className="space-y-3">{sellerFilter}</div>;
+  if (isLoading || !cmp || !data) return <div className="space-y-3">{sellerFilter}<div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div></div>;
 
   const totalDur = data.visits.filter(v => inCurMonth(v.date)).reduce((a, v) => a + v.dur, 0);
   const curVisits = cmp.visits.current.count;
@@ -328,15 +334,7 @@ export default function ResultsDrilldown({ storeId, mode, sellerCodes, userId, u
 
   return (
     <div className="space-y-3">
-      {(mode === 'admin' || isTv) && (
-        <Select value={adminSeller} onValueChange={setAdminSeller}>
-          <SelectTrigger className="w-full sm:w-72"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{isTv ? 'Todos os meus vendedores' : 'Todos os vendedores'}</SelectItem>
-            {selectableSellers.map((s: any) => <SelectItem key={s.code} value={s.code}>{s.code} - {s.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      )}
+      {sellerFilter}
       {isTv && <p className="text-sm text-muted-foreground">Notas faturadas de todos os pedidos emitidos por você (televendas), de qualquer vendedor, comparadas com o total faturado da carteira dos vendedores que você atende.</p>}
       {isTv && data && data.tvFlagged === 0 && <p className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive">Pedidos do televendas ainda não sincronizados — rode a atualização de pedidos no computador do ERP.</p>}
       <div className="flex flex-wrap items-center gap-2 rounded-md border border-primary/40 bg-primary/5 p-2 text-sm">

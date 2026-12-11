@@ -2,6 +2,6 @@
   "stores": [
     "dicolore"
   ],
-  "release": "2026-12-09-sem-pedido-duplicado",
-  "message": "Tocar duas vezes em finalizar não cria mais pedido duplicado."
+  "release": "2026-12-11-resultados-multiplos-representantes",
+  "message": "Resultados permite selecionar vários representantes e somar os resultados dos selecionados."
 }

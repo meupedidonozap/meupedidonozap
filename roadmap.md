@@ -1,5 +1,9 @@
 # Roadmap
 
+## Resultados: múltiplos representantes
+- [x] Permitir marcar vários representantes, mantendo todos e seleção individual, e aplicar a soma aos indicadores e detalhes sem ampliar acesso.
+- [x] 12 testes passaram; tela autenticada confirmou R$72.079,78 + R$7.548,30 = R$79.628,08 nos indicadores e detalhes, sem erros ou transbordamento no celular.
+
 ## NF cancelada (101) cancela o pedido DiColore
 - [x] Sincronização: NF 101 não é gravada, sai dos resultados e cancela o pedido sem outra NF válida; 6 testes passaram
 - [x] Pedido ERP 718594 marcado como cancelado (NF 204797) e duas NFs 101 antigas removidas
