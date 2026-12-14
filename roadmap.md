@@ -1,5 +1,10 @@
 # Roadmap
 
+## Conectados no Painel Admin (DiColore)
+- [x] Aba Conectados para administradores: equipe e clientes com entrada aberta, filtros, pesquisa e última atividade; 4 testes e tela conferida
+- [x] Botão Desconectar com confirmação; regra conferida no banco em simulação desfeita (ninguém foi desconectado) e 5 testes
+- [ ] Disponibilizar no site — depende de publicação pelo usuário
+
 ## Contas antigas de cliente DiColore
 - [x] Conta de e-mail sem código ERP sai sozinha ao abrir a DiColore, com aviso para entrar pelo código; carrinho mantido; entrada por e-mail só para a equipe
 - [x] Sessões abertas de 58 contas antigas encerradas; 4 testes passaram e a tela foi conferida com conta de teste

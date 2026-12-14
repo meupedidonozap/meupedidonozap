@@ -16,7 +16,7 @@ import {
   LayoutDashboard, Package, ShoppingCart, Settings, Tags, Percent,
   ArrowLeft, Plus, Edit2, Trash2, Eye, Printer, Download, FileDown, CheckCircle, Clock,
   Truck, XCircle, ToggleLeft, ToggleRight, Loader2, Upload, LogOut, Send,
-  CalendarIcon, ClipboardList, Users, Layers, BarChart3, RefreshCw, KeyRound, UserCog,
+  CalendarIcon, ClipboardList, Users, Layers, BarChart3, RefreshCw, KeyRound, UserCog, Wifi,
   Scissors, Salad, Pizza, Grid3x3,
   MapPin, Search,
 } from 'lucide-react';
@@ -62,6 +62,7 @@ import { isCustomerOrder, canEditOrder } from '@/lib/orderOwnership';
 import DicolorePaymentCodesTab from '@/components/DicolorePaymentCodesTab';
 import StoreUsersTab from '@/components/StoreUsersTab';
 import AuditLogTab from '@/components/AuditLogTab';
+import ConnectedUsersTab from '@/components/ConnectedUsersTab';
 import SalonAdminTab from '@/components/SalonAdminTab';
 import IngredientsTab from '@/components/IngredientsTab';
 import PizzaBordersTab from '@/components/PizzaBordersTab';
@@ -1354,6 +1355,9 @@ function StoreAdminContent({ activeTab, setActiveTab }: { activeTab: string; set
             )}
             {isAdmin && (
               <TabsTrigger value="users" className="gap-2"><UserCog className="h-4 w-4" /> Usuários</TabsTrigger>
+            )}
+            {isAdmin && store.slug === 'dicolore' && (
+              <TabsTrigger value="conectados" className="gap-2"><Wifi className="h-4 w-4" /> Conectados</TabsTrigger>
             )}
             {isAdmin && (
               <TabsTrigger value="audit-log" className="gap-2"><ClipboardList className="h-4 w-4" /> Log</TabsTrigger>
@@ -3937,6 +3941,11 @@ function StoreAdminContent({ activeTab, setActiveTab }: { activeTab: string; set
           {isAdmin && (
             <TabsContent value="users" className="animate-fade-in">
               <StoreUsersTab storeId={store.id} storeType={store.type as StoreType} />
+            </TabsContent>
+          )}
+          {isAdmin && store.slug === 'dicolore' && (
+            <TabsContent value="conectados" className="animate-fade-in">
+              <ConnectedUsersTab storeId={store.id} />
             </TabsContent>
           )}
           {isAdmin && (

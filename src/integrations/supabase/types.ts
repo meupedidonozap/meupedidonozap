@@ -3652,6 +3652,24 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      store_connected_users: {
+        Args: { p_store_id: string }
+        Returns: {
+          connected_since: string
+          customer_code: string
+          kind: string
+          last_activity: string
+          name: string
+          role: string
+          session_count: number
+          user_agent: string
+          user_id: string
+        }[]
+      }
+      store_disconnect_user: {
+        Args: { p_store_id: string; p_user_id: string }
+        Returns: number
+      }
       store_reserved_stock: {
         Args: { _store_id: string }
         Returns: {
