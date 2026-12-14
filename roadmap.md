@@ -1,5 +1,10 @@
 # Roadmap
 
+## Correção da finalização do cliente
+- [x] Mover as travas de envio antes de todas as saídas da tela, preservando a proteção contra toque duplo e a etapa do WhatsApp.
+- [x] Sete testes passaram; navegador confirmou um único salvamento simulado como Pendente, confirmação do WhatsApp, carrinho vazio e recarga sem erro. Nenhum pedido real foi criado.
+- [ ] Disponibilizar no site — depende de publicação pelo usuário.
+
 ## Conectados no Painel Admin (DiColore)
 - [x] Aba Conectados para administradores: equipe e clientes com entrada aberta, filtros, pesquisa e última atividade; 4 testes e tela conferida
 - [x] Botão Desconectar com confirmação; regra conferida no banco em simulação desfeita (ninguém foi desconectado) e 5 testes

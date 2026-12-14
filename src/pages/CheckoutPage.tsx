@@ -159,6 +159,9 @@ export default function CheckoutPage() {
     observations: '',
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Keep submission guards before every early return, including the empty-cart WhatsApp step.
+  const submitLockRef = useRef(false);
+  const submitAttemptRef = useRef<SubmissionAttempt | null>(null);
   const [offlineSaved, setOfflineSaved] = useState(false);
   const [pendingWhatsApp, setPendingWhatsApp] = useState<{ url: string; sellerName: string } | null>(null);
   const [pixDialog, setPixDialog] = useState<PixDialogData | null>(null);
@@ -666,8 +669,6 @@ export default function CheckoutPage() {
   };
 
   // Trava imediata: o segundo toque é ignorado antes de qualquer consulta, sem esperar a tela redesenhar o botão.
-  const submitLockRef = useRef(false);
-  const submitAttemptRef = useRef<SubmissionAttempt | null>(null);
   const handleSendWhatsApp = async (asQuote = false, opts: { decided?: boolean; release?: boolean; releaseWa?: { win: Window | null; number: string } } = {}) => {
     if (submitLockRef.current) { opts.releaseWa?.win?.close(); return; }
     submitLockRef.current = true;

@@ -2,6 +2,6 @@
   "stores": [
     "dicolore"
   ],
-  "release": "2026-12-14-acesso-cliente-por-codigo",
-  "message": "Acesso de cliente atualizado: a entrada é feita com o Código de Cliente e a senha. O carrinho é mantido."
+  "release": "2026-12-14-finalizacao-sem-travamento",
+  "message": "Finalização de pedidos corrigida. Clientes entram pelo Código de Cliente e senha. Ao atualizar, seu carrinho e sua conexão são mantidos."
 }
