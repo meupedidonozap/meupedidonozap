@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canDisconnect, deviceLabel, isActiveNow, matchesConnectedFilter, matchesConnectedSearch, relativeTime, roleLabel } from './connectedUsers';
+import { canDisconnect, deviceLabel, isActiveNow, matchesConnectedFilter, matchesConnectedSearch, relativeTime, roleLabel, sortByLastActivity } from './connectedUsers';
 
 const now = Date.parse('2026-12-14T11:00:00Z');
 
@@ -41,5 +41,16 @@ describe('lista de conectados', () => {
     expect(canDisconnect({ user_id: 'me', kind: 'equipe' }, 'me')).toBe(false);
     expect(canDisconnect({ user_id: 'c', kind: 'admin' }, 'me')).toBe(false);
     expect(canDisconnect({ user_id: 'a', kind: 'equipe' }, null)).toBe(false);
+  });
+  it('ordena pelo último acesso, deixando os mais antigos no final (ou no topo quando invertido)', () => {
+    const users = [
+      { name: 'Meio', last_activity: '2026-12-10T08:00:00Z' },
+      { name: 'Antigo', last_activity: '2026-11-20T08:00:00Z' },
+      { name: 'Recente', last_activity: '2026-12-14T10:56:00Z' },
+      { name: 'Bruno', last_activity: '2026-12-10T08:00:00Z' },
+    ];
+    expect(sortByLastActivity(users, 'recentes').map(u => u.name)).toEqual(['Recente', 'Bruno', 'Meio', 'Antigo']);
+    expect(sortByLastActivity(users, 'antigos').map(u => u.name)).toEqual(['Antigo', 'Bruno', 'Meio', 'Recente']);
+    expect(users[0].name).toBe('Meio');
   });
 });

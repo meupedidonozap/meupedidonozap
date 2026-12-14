@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Loader2, LogOut, RefreshCw, Search, Wifi } from 'lucide-react';
+import { ArrowDown, ArrowUp, Loader2, LogOut, RefreshCw, Search, Wifi } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
   type ConnectedFilter,
+  type ConnectedSort,
   type ConnectedUser,
   canDisconnect,
   deviceLabel,
@@ -23,6 +25,7 @@ import {
   matchesConnectedSearch,
   relativeTime,
   roleLabel,
+  sortByLastActivity,
 } from '@/lib/connectedUsers';
 
 const FILTERS: { value: ConnectedFilter; label: string }[] = [
@@ -38,6 +41,13 @@ export default function ConnectedUsersTab({ storeId }: { storeId: string }) {
   const [onlyActive, setOnlyActive] = useState(false);
   const [search, setSearch] = useState('');
   const [target, setTarget] = useState<ConnectedUser | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const sort: ConnectedSort = searchParams.get('ordem') === 'antigos' ? 'antigos' : 'recentes';
+  const toggleSort = () => setSearchParams(prev => {
+    const next = new URLSearchParams(prev);
+    if (sort === 'recentes') next.set('ordem', 'antigos'); else next.delete('ordem');
+    return next;
+  }, { replace: true });
   const { user: currentUser } = useAuth();
   const queryClient = useQueryClient();
 
@@ -73,11 +83,11 @@ export default function ConnectedUsersTab({ storeId }: { storeId: string }) {
   const users = data ?? [];
   const active = useMemo(() => users.filter(u => isActiveNow(u.last_activity, now)), [users, now]);
   const rows = useMemo(
-    () => users.filter(u =>
+    () => sortByLastActivity(users.filter(u =>
       matchesConnectedFilter(u, filter)
       && matchesConnectedSearch(u, search)
-      && (!onlyActive || isActiveNow(u.last_activity, now))),
-    [users, filter, search, onlyActive, now],
+      && (!onlyActive || isActiveNow(u.last_activity, now))), sort),
+    [users, filter, search, onlyActive, now, sort],
   );
 
   const summary = [
@@ -120,6 +130,7 @@ export default function ConnectedUsersTab({ storeId }: { storeId: string }) {
         </div>
         <p className="text-xs text-muted-foreground">
           “Em uso agora” mostra quem abriu o sistema na última hora. Os demais estão com a entrada guardada no aparelho e não precisam digitar a senha de novo.
+          {' '}{sort === 'recentes' ? 'Lista ordenada pelo último acesso: quem está há mais tempo sem usar fica no final.' : 'Lista ordenada pelo último acesso: quem está há mais tempo sem usar aparece primeiro.'}
         </p>
       </CardHeader>
       <CardContent>
@@ -137,7 +148,16 @@ export default function ConnectedUsersTab({ storeId }: { storeId: string }) {
                   <TableHead>Nome</TableHead>
                   <TableHead>Tipo</TableHead>
                   <TableHead>Situação</TableHead>
-                  <TableHead>Última atividade</TableHead>
+                  <TableHead aria-sort={sort === 'recentes' ? 'descending' : 'ascending'}>
+                    <Button
+                      variant="ghost" size="sm" className="-ml-3 h-8 whitespace-nowrap"
+                      onClick={toggleSort}
+                      aria-label={sort === 'recentes' ? 'Último acesso: mais recentes primeiro. Tocar para ver os mais antigos primeiro' : 'Último acesso: mais antigos primeiro. Tocar para ver os mais recentes primeiro'}
+                    >
+                      Último acesso
+                      {sort === 'recentes' ? <ArrowDown className="ml-1 h-4 w-4" /> : <ArrowUp className="ml-1 h-4 w-4" />}
+                    </Button>
+                  </TableHead>
                   <TableHead>Conectado desde</TableHead>
                   <TableHead>Aparelho</TableHead>
                   <TableHead className="text-right">Ação</TableHead>

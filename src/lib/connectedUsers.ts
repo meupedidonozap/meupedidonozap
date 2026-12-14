@@ -71,3 +71,19 @@ export const relativeTime = (iso: string, now: number) => {
 // nobody disconnects their own account, and administrators are not listed for it.
 export const canDisconnect = (user: Pick<ConnectedUser, 'user_id' | 'kind'>, currentUserId: string | null | undefined) =>
   !!currentUserId && user.user_id !== currentUserId && user.kind !== 'admin';
+
+export type ConnectedSort = 'recentes' | 'antigos';
+
+// Explicit order by last access so the list never depends on the order the server returned:
+// 'recentes' leaves the people idle the longest at the end, 'antigos' brings them to the top.
+// Ties (and unreadable dates, kept last) fall back to the name so rows do not jump between refreshes.
+export const sortByLastActivity = <T extends Pick<ConnectedUser, 'last_activity' | 'name'>>(users: T[], sort: ConnectedSort): T[] => {
+  const at = (u: T) => Date.parse(u.last_activity);
+  return [...users].sort((a, b) => {
+    const ta = at(a), tb = at(b);
+    const va = Number.isFinite(ta), vb = Number.isFinite(tb);
+    if (va !== vb) return va ? -1 : 1;
+    if (va && ta !== tb) return sort === 'recentes' ? tb - ta : ta - tb;
+    return a.name.localeCompare(b.name, 'pt-BR');
+  });
+};
