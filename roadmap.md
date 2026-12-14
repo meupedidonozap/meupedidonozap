@@ -1,5 +1,11 @@
 # Roadmap
 
+## Contas antigas de cliente DiColore
+- [x] Conta de e-mail sem código ERP sai sozinha ao abrir a DiColore, com aviso para entrar pelo código; carrinho mantido; entrada por e-mail só para a equipe
+- [x] Sessões abertas de 58 contas antigas encerradas; 4 testes passaram e a tela foi conferida com conta de teste
+- [ ] Passar para o código os 4 clientes com código ERP que ainda usam e-mail (95738, 85517, 93201, 90769) — depende da resposta do usuário
+- [ ] Disponibilizar no site — depende de publicação pelo usuário
+
 ## Resultados: múltiplos representantes
 - [x] Permitir marcar vários representantes, mantendo todos e seleção individual, e aplicar a soma aos indicadores e detalhes sem ampliar acesso.
 - [x] 12 testes passaram; tela autenticada confirmou R$72.079,78 + R$7.548,30 = R$79.628,08 nos indicadores e detalhes, sem erros ou transbordamento no celular.

@@ -2,6 +2,6 @@
   "stores": [
     "dicolore"
   ],
-  "release": "2026-12-11-resultados-multiplos-representantes",
-  "message": "Resultados permite selecionar vários representantes e somar os resultados dos selecionados."
+  "release": "2026-12-14-acesso-cliente-por-codigo",
+  "message": "Acesso de cliente atualizado: a entrada é feita com o Código de Cliente e a senha. O carrinho é mantido."
 }

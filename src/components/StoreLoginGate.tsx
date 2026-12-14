@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2, Lock, Clock, LogOut, MessageCircle } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
@@ -7,6 +7,7 @@ import { useStoreAdmin } from '@/hooks/useStoreAdmin';
 import { Button } from '@/components/ui/button';
 import CustomerAuthDialog, { ApprovalNotice } from '@/components/CustomerAuthDialog';
 import { buildAttendanceLink } from '@/lib/supportContact';
+import { LEGACY_ACCESS_MESSAGE, fetchLegacyCustomerAccount, shouldDisconnectLegacyAccount } from '@/lib/legacyCustomerAccount';
 import type { Store } from '@/types';
 import StoreAccessFeedback from './StoreAccessFeedback';
 import StoreInstallBlock from './StoreInstallBlock';
@@ -36,9 +37,29 @@ export default function StoreLoginGate({ store, children }: { store: Store; chil
     refetchInterval: 60_000,
   });
 
+  // DiColore: conta antiga de cliente (e-mail próprio, sem código) sai sozinha; o carrinho fica no aparelho.
+  const isStaff = hasAccess || isStoreUser;
+  const [legacyNotice, setLegacyNotice] = useState(false);
+  const { data: legacyAnswer = null, isLoading: legacyLoading } = useQuery({
+    queryKey: ['legacy-customer-account', user?.id],
+    queryFn: fetchLegacyCustomerAccount,
+    enabled: required && store.slug === 'dicolore' && !!user && !staffLoading && !accessError && !isStaff,
+    staleTime: 5 * 60_000,
+    retry: false,
+    networkMode: 'online',
+  });
+  const disconnectLegacy = !!user && shouldDisconnectLegacyAccount({ slug: store.slug, isStaff, serverAnswer: legacyAnswer });
+  useEffect(() => {
+    if (!disconnectLegacy) return;
+    setLegacyNotice(true);
+    setOpen(true);
+    void signOut();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [disconnectLegacy]);
+
   if (!required) return <>{children}</>;
   if (store.slug === 'dicolore' && accessError) return <StoreAccessFeedback error={accessError} retry={retryAccess} />;
-  if (authLoading || (user && (staffLoading || profileLoading))) {
+  if (authLoading || (user && (staffLoading || profileLoading || legacyLoading || disconnectLegacy))) {
     return <div className="flex min-h-screen items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>;
   }
   if (user && (hasAccess || isStoreUser)) return <>{children}</>;
@@ -68,6 +89,9 @@ export default function StoreLoginGate({ store, children }: { store: Store; chil
         ) : (
           <>
             <Lock className="mx-auto my-4 h-10 w-10 text-primary" />
+            {legacyNotice && !user && (
+              <p role="status" className="mb-3 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm font-medium text-foreground">{LEGACY_ACCESS_MESSAGE}</p>
+            )}
             <p className="text-sm text-muted-foreground">
               {needsProfile ? 'Complete seu cadastro para enviar à aprovação.' : 'Acesso exclusivo para clientes. Faça login ou cadastre-se para solicitar acesso.'}
             </p>
@@ -85,7 +109,8 @@ export default function StoreLoginGate({ store, children }: { store: Store; chil
         <StoreInstallBlock store={store} />
       </div>
       <CustomerAuthDialog open={open} onOpenChange={setOpen} storeId={store.id} storeSlug={store.slug}
-        allowSignup={allowSignup} requireApproval startAtProfile={needsProfile} supportWhatsapp={supportWhatsapp} />
+        allowSignup={allowSignup} requireApproval startAtProfile={needsProfile} supportWhatsapp={supportWhatsapp}
+        accessNotice={legacyNotice && !user ? LEGACY_ACCESS_MESSAGE : undefined} />
     </div>
   );
 }

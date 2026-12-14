@@ -3440,6 +3440,11 @@ export type Database = {
           store_id: string
         }[]
       }
+      dicolore_legacy_customer: { Args: { _user_id: string }; Returns: boolean }
+      dicolore_legacy_customer_account: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       find_customer_by_document: {
         Args: { p_doc: string; p_store_id: string }
         Returns: {

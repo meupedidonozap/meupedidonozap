@@ -617,6 +617,13 @@
       "when": 1796652248059,
       "tag": "0087_erp_orders_nf_cancelada",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1797245944054,
+      "tag": "0088_dicolore_legacy_customer_account",
+      "breakpoints": true
     }
   ]
 }

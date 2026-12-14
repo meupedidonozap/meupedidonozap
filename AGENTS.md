@@ -41,3 +41,4 @@
 - Checkout loads discount rules from store settings; orders-export refills missing item discounts.
 - DiColore event refresh follows src/hooks/AGENTS.md.
 - Share price notices to avoid drift.- The DiColore order status monitor checks open MPZ ERP codes against the ERP order table every cycle and confirms suspects in the view before removal (skipping on mass absence), so cancelled ERP orders leave seller lists without waiting for the nightly sweep.
+- DiColore legacy customer accounts (own e-mail, no ERP code, no staff role anywhere) are decided only by the self-scoped database function dicolore_legacy_customer_account; the login gate and the e-mail login tab sign them out only on a confirmed server answer, never on a network failure, and never touch cart storage.

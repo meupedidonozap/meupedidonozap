@@ -14,6 +14,7 @@ import { useCustomerProfile, useUpsertCustomerProfile } from "@/hooks/useCustome
 import { fetchAddressByCep } from "@/lib/cepLookup";
 import { formatPhone, formatCEP } from "@/lib/formatters";
 import { buildCustomerEmail, buildCustomerPassword, buildStoreScopedEmail } from "@/lib/customerAuth";
+import { LEGACY_ACCESS_MESSAGE, fetchLegacyCustomerAccount, shouldDisconnectLegacyAccount } from "@/lib/legacyCustomerAccount";
 import { getCustomerError } from '@/lib/customerValidation';
 import { isManagedCustomerStore } from '@/lib/customerDataAccess';
 import { buildAttendanceLink } from '@/lib/supportContact';
@@ -60,6 +61,8 @@ interface CustomerAuthDialogProps {
   supportWhatsapp?: string;
   /** Abre direto no formulário de dados (usuário já logado sem cadastro). */
   startAtProfile?: boolean;
+  /** Aviso mostrado acima das abas de entrada. */
+  accessNotice?: string;
 }
 
 type Step = "auth" | "profile" | "forgot";
@@ -111,6 +114,7 @@ export default function CustomerAuthDialog({
   requireApproval = false,
   startAtProfile = false,
   supportWhatsapp,
+  accessNotice,
 }: CustomerAuthDialogProps) {
   const managedCustomer = isManagedCustomerStore(storeSlug);
   const allowSignup = requestedSignup && !managedCustomer;
@@ -179,6 +183,14 @@ export default function CustomerAuthDialog({
     if (error) {
       toast.error(error.message === "Invalid login credentials" ? "Email ou senha incorretos" : error.message);
     } else {
+      // DiColore: a entrada por e-mail é só da equipe; conta antiga de cliente não entra mais.
+      if (currentSlug() === "dicolore" && shouldDisconnectLegacyAccount({ slug: "dicolore", isStaff: false, serverAnswer: await fetchLegacyCustomerAccount() })) {
+        await supabase.auth.signOut();
+        toast.error("Esta entrada é só para representantes e administradores. " + LEGACY_ACCESS_MESSAGE, { duration: 10000 });
+        setLoginData({ email: "", password: "" });
+        setAuthTab("code");
+        return;
+      }
       const { data: authData } = await getVerifiedUser();
       const uid = authData.user?.id;
       const { data: prof } = uid
@@ -429,6 +441,9 @@ export default function CustomerAuthDialog({
 
         {step === "auth" && (
           <>
+          {accessNotice && (
+            <p role="status" className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm font-medium text-foreground">{accessNotice}</p>
+          )}
           <Tabs value={authTab} onValueChange={(v) => setAuthTab(v as "code" | "login" | "register")}>
             <TabsList
               className={`grid w-full ${(showCodeTab ? 1 : 0) + 1 + (allowSignup ? 1 : 0) === 3 ? "grid-cols-3" : showCodeTab || allowSignup ? "grid-cols-2" : "grid-cols-1"}`}
