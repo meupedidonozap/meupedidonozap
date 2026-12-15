@@ -1,4 +1,4 @@
-"""DiColore v18 (pedidos cancelados no ERP conferidos a cada ciclo) / v17 (títulos e boletos com monitores próprios) / v16 (financeiro por período em lotes): pedidos por período lidos em lotes de códigos (cada lote gravado na hora);
+"""DiColore v19 (pedidos emitidos direto no ERP entram no MPZ a cada ciclo) / v18 (pedidos cancelados no ERP conferidos a cada ciclo) / v17 (títulos e boletos com monitores próprios) / v16 (financeiro por período em lotes): pedidos por período lidos em lotes de códigos (cada lote gravado na hora);
 --pedido para busca individual. Não altera configurações nem escreve no ERP. --com-itens é opcional."""
 import argparse
 from decimal import Decimal
@@ -611,6 +611,106 @@ def chunked(items, size):
     return [items[i:i + size] for i in range(0, len(items), size)]
 
 
+# v19: pedidos emitidos direto no ERP (sem passar pelo MPZ) entram na aba Pedidos a cada ciclo do monitor.
+NOVOS_DIAS = int(os.getenv("PEDIDOS_DIAS_NOVOS", "15"))
+NOVOS_MAX = int(os.getenv("PEDIDOS_MAX_NOVOS", "40"))
+NOVOS_TEMPO = int(os.getenv("PEDIDOS_TEMPO_NOVOS", "240"))
+NOVOS_REPETIR_HORAS = int(os.getenv("PEDIDOS_NOVOS_REPETIR_HORAS", "6"))
+NOVOS_ESTADO = _BASE / "estado_pedidos_novos.json"
+
+
+def ler_estado_novos():
+    """Códigos que a view não devolveu e a hora da última tentativa (para não repetir a cada ciclo)."""
+    try:
+        dados = json.loads(NOVOS_ESTADO.read_text(encoding="utf-8"))
+        return {str(k): float(v) for k, v in dados.items()} if isinstance(dados, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def gravar_estado_novos(estado, agora=None):
+    agora = agora or time.time()
+    limite = agora - (NOVOS_DIAS + 5) * 86400
+    try:
+        NOVOS_ESTADO.write_text(json.dumps({k: v for k, v in estado.items() if v >= limite}), encoding="utf-8")
+    except OSError as e:
+        log(f"AVISO: não foi possível gravar {NOVOS_ESTADO.name} ({e}).")
+
+
+def fetch_unknown_codes(codes):
+    """Dos códigos recentes do ERP, quais o MPZ ainda não tem (mantém a ordem: mais novos primeiro)."""
+    faltam = []
+    for parte in chunked(codes, 3000):
+        result = post({"store_slug": STORE_SLUG, "action": "unknown_order_codes", "codes": parte})
+        faltam.extend(str(c) for c in result.get("codes", []) if str(c).isdigit())
+    return faltam
+
+
+def escolher_novos(faltam, estado, limite=None, agora=None):
+    """Tira os que a view não devolveu há pouco e limita a quantidade do ciclo."""
+    agora = agora or time.time()
+    limite = NOVOS_MAX if limite is None else limite
+    espera = NOVOS_REPETIR_HORAS * 3600
+    return [c for c in faltam if agora - estado.get(c, 0) >= espera][:limite]
+
+
+def sync_novos(cur, args, today=None):
+    """Nunca interrompe o ciclo: em qualquer falha, avisa e tenta de novo no próximo. Devolve quantos gravou."""
+    total = 0
+    try:
+        today = today or date.today()
+        cur.execute(CODES_SQL, (today - timedelta(days=NOVOS_DIAS - 1), today + timedelta(days=1)))
+        codes = list(dict.fromkeys(str(r["pedcod"]).strip() for r in cur.fetchall() if r.get("pedcod")))
+        codes = [c for c in codes if c.isdigit()]
+        if not codes:
+            return 0
+        faltam = fetch_unknown_codes(codes)
+        estado = ler_estado_novos()
+        novos = escolher_novos(faltam, estado)
+        if not novos:
+            log(f"Pedidos do ERP: nenhum pedido novo nos últimos {NOVOS_DIAS} dias.")
+            return 0
+        log(f"Pedidos do ERP: {len(faltam)} ainda não estão no MPZ; trazendo {len(novos)} neste ciclo.")
+        cur.execute("SELECT set_config('statement_timeout', %s, false)", (str(args.timeout_lote * 1000),))
+        inicio = time.monotonic()
+        fila = chunked(novos, args.lote)
+        while fila:
+            if time.monotonic() - inicio >= NOVOS_TEMPO:
+                log(f"Pedidos do ERP: tempo do ciclo atingido; {sum(len(l) for l in fila)} ficam para o próximo.")
+                break
+            lote = fila.pop(0)
+            try:
+                cur.execute(BATCH_SQL, (lote,))
+                orders = enrich_televendas(cur, [normalize_order(row) for row in cur.fetchall()])
+            except psycopg2.errors.QueryCanceled:
+                if len(lote) > 1:
+                    meio = len(lote) // 2
+                    fila[0:0] = [lote[:meio], lote[meio:]]
+                else:
+                    log(f"Pedido {lote[0]}: excedeu {args.timeout_lote}s; nova tentativa mais tarde.")
+                    estado[lote[0]] = time.time()
+                continue
+            if orders:
+                total += post({"store_slug": STORE_SLUG, "orders": orders})["ordersUpserted"]
+            vieram = {o["codigo_importacao"] for o in orders}
+            for c in lote:
+                if c not in vieram:
+                    estado[c] = time.time()
+        gravar_estado_novos(estado)
+        log(f"Pedidos do ERP: {total} pedidos novos gravados e confirmados.")
+    except Exception as e:
+        conn = getattr(cur, "connection", None)
+        if conn is not None:
+            conn.rollback()
+        log(f"AVISO: busca de pedidos novos do ERP não concluída ({e}); tenta no próximo ciclo.")
+    finally:
+        try:
+            cur.execute("SELECT set_config('statement_timeout', %s, false)", (str(args.timeout_sql * 1000),))
+        except Exception:
+            pass
+    return total
+
+
 def list_period_codes(cur, args, today=None):
     today = today or date.today()
     start = today - timedelta(days=args.dias - 1)
@@ -670,6 +770,7 @@ def sync_pedidos(conn, cur, args):
     missing = []
     if args.pendentes and not args.pedido:
         limpar_cancelados(cur)
+        sync_novos(cur, args)
         codes = fetch_pending_codes(args.max_pendentes)
         log(f"v14: {len(codes)} pedidos sem OF/NF a consultar por código.")
         if not codes:

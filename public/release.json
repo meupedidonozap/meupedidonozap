@@ -2,6 +2,6 @@
   "stores": [
     "dicolore"
   ],
-  "release": "2026-12-15-entrada-apos-desconexao",
-  "message": "Entrada corrigida para quem foi desconectado pelo painel. Ao atualizar, seu carrinho e sua conexão são mantidos."
+  "release": "2026-12-15-numero-mpz-na-aba-pedidos",
+  "message": "A aba Pedidos agora mostra também o número do pedido do MPZ ao lado do número do ERP. Ao atualizar, seu carrinho e sua conexão são mantidos."
 }

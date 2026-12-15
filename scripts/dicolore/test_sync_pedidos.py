@@ -187,6 +187,52 @@ class SyncTests(unittest.TestCase):
             sync.limpar_cancelados(self._cancel_cursor(ativos=[]))
         post.assert_not_called()
 
+    def _novos_cursor(self, no_erp, na_view):
+        class Cursor:
+            lotes = []
+            def execute(self, sql, params):
+                self.sql, self.params = sql, params
+                if sql == sync.BATCH_SQL:
+                    self.lotes.append(list(params[0]))
+            def fetchall(self):
+                if self.sql == sync.CODES_SQL:
+                    return [dict(pedcod=c) for c in no_erp]
+                if self.sql == sync.BATCH_SQL:
+                    return [dict(codigo_importacao=c, cliente_codigo='1', status='N', ordem_faturamento=None,
+                                 nota_fiscal_numero=None) for c in self.params[0] if c in na_view]
+                return []
+        return Cursor()
+
+    def test_orders_issued_in_erp_are_brought_every_cycle(self):
+        cur = self._novos_cursor(no_erp=['724500', '724414', '724499'], na_view=['724500'])
+        sent = []
+        def posted(p):
+            sent.append(p)
+            if p.get('action') == 'unknown_order_codes':
+                return {'ok': True, 'codes': ['724500', '724499']}
+            return {'ok': True, 'ordersUpserted': len(p['orders'])}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sync, 'NOVOS_ESTADO', Path(tmp) / 'estado.json'), \
+             patch.object(sync, 'post', side_effect=posted):
+            total = sync.sync_novos(cur, sync.parse_args(['--somente-pedidos', '--pendentes']), date(2026, 12, 15))
+            estado = sync.ler_estado_novos()
+        self.assertEqual(total, 1)
+        self.assertEqual(sent[0]['codes'], ['724500', '724414', '724499'])
+        self.assertEqual(cur.lotes, [['724500', '724499']])
+        self.assertEqual([o['codigo_importacao'] for o in sent[1]['orders']], ['724500'])
+        self.assertEqual(list(estado), ['724499'])
+
+    def test_order_not_returned_by_view_waits_before_retry(self):
+        agora = 1_000_000.0
+        estado = {'724499': agora - 3600}
+        self.assertEqual(sync.escolher_novos(['724500', '724499'], estado, agora=agora), ['724500'])
+        self.assertEqual(sync.escolher_novos(['724500', '724499'], estado, agora=agora + 6 * 3600), ['724500', '724499'])
+        self.assertEqual(sync.escolher_novos(['1', '2', '3'], {}, limite=2, agora=agora), ['1', '2'])
+
+    def test_new_orders_failure_never_stops_the_cycle(self):
+        cur = self._novos_cursor(no_erp=['724500'], na_view=[])
+        with patch.object(sync, 'post', side_effect=RuntimeError('sem rede')):
+            self.assertEqual(sync.sync_novos(cur, sync.parse_args(['--somente-pedidos', '--pendentes'])), 0)
+
     def test_monitor_reports_output_before_child_exits(self):
         tree = ast.parse((HERE / 'atualizar_dicolore.py').read_text())
         node = next(n for n in tree.body if isinstance(n, ast.FunctionDef)

@@ -3,6 +3,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { unzipSync } from "npm:fflate@0.8.2";
 import { z } from "npm:zod@3.23.8";
 import { ERP_CANCEL_REASON, siteOrdersToCancel } from "./missingOrders.ts";
+import { cleanOrderCodes, unknownOrderCodes } from "./unknownOrders.ts";
 import { applyCancelledInvoice, isCancelledInvoice, NF_CANCEL_REASON, ordersCancelledByInvoice } from "./cancelledInvoices.ts";
 
 const json = (body: unknown, status = 200) =>
@@ -143,6 +144,22 @@ Deno.serve(async (req) => {
     if (e1) return json({ error: e1.message }, 500);
     for (const r of pend || []) { const c = String(r.codigo_importacao || r.codigo || "").trim(); if (/^\d+$/.test(c)) codes.add(c); }
     return json({ ok: true, codes: [...codes], priority });
+  }
+
+  // Pedidos emitidos direto no ERP: o monitor manda os códigos recentes e recebe os que ainda não estão aqui.
+  if (raw?.action === "unknown_order_codes" && typeof raw.store_slug === "string" && Array.isArray(raw.codes)) {
+    const asked = cleanOrderCodes(raw.codes);
+    const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const { data: st } = await sb.from("stores").select("id").eq("slug", raw.store_slug).maybeSingle();
+    if (!st) return json({ error: "Loja não encontrada" }, 404);
+    const known: string[] = [];
+    for (let i = 0; i < asked.length; i += 200) {
+      const { data, error } = await sb.from("erp_orders").select("codigo_importacao")
+        .eq("store_id", st.id).in("codigo_importacao", asked.slice(i, i + 200));
+      if (error) return json({ error: error.message }, 500);
+      for (const r of data || []) known.push(String(r.codigo_importacao));
+    }
+    return json({ ok: true, codes: unknownOrderCodes(asked, known), asked: asked.length });
   }
 
   // Pedidos que a view do ERP não retorna mais (excluídos/cancelados lá) são apagados da plataforma com seus itens.

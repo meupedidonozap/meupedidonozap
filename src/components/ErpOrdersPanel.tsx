@@ -16,6 +16,7 @@ import { buildOrderPdfFile, deliverOrderPdfFile, type PdfDeliveryMode } from '@/
 import StockLogLink from '@/components/StockLogLink';
 import { cleanSearch as clean, matchesOrderSearch, parseOrderSearch } from '@/lib/orderSearch';
 import { fetchOrderSearchCodes } from '@/lib/orderSearchCodes';
+import { buildMpzNumberIndex, mpzNumberOfErpOrder } from '@/lib/erpOrderMpzNumber';
 
 type Props = {
   storeId: string;
@@ -139,6 +140,9 @@ export default function ErpOrdersPanel({ storeId, storeName, localOrders = [], o
   const logOf = (o: any) => o._local ? o._log
     : logByCode.get(`e:${String(o.codigo_importacao || '').trim()}`) ?? logByCode.get(`n:${String(o.codigo || '').trim()}|${String(o.cliente_codigo || '').trim()}`);
 
+  // Número do MPZ (o mesmo da mensagem de transmissão) dos pedidos que já voltaram do ERP.
+  const mpzNumbers = useMemo(() => buildMpzNumberIndex(localOrders), [localOrders]);
+
   const sellerOptions = useMemo(() => {
     const allowed = allowedSellerCodes?.length ? new Set(allowedSellerCodes.map((c) => c.trim())) : null;
     const map = new Map<string, string>();
@@ -209,6 +213,7 @@ export default function ErpOrdersPanel({ storeId, storeName, localOrders = [], o
       ) : filteredRows.map((o: any) => {
         const c = (clients as any)[String(o.cliente_codigo).trim()];
         const st = STATUS[o.status] || STATUS.N;
+        const mpzNumber = o._local ? null : mpzNumberOfErpOrder(o, mpzNumbers);
         return (
           <Card key={o.id} className={o._local && (o.codigo === 'OFFLINE' || !onLocalClick) ? '' : 'cursor-pointer hover:bg-muted/40'}
             onClick={() => { if (!o._local) setOpen({ ...o, _client: c }); else if (o.codigo !== 'OFFLINE') onLocalClick?.(o.id); }}>
@@ -218,7 +223,7 @@ export default function ErpOrdersPanel({ storeId, storeName, localOrders = [], o
                 <p className="text-muted-foreground">{c ? [c.city, c.uf].filter(Boolean).join(' - ') : o._city}</p>
                 <p className="text-muted-foreground">{o._local
                   ? <>Pedido #{o.codigo}{o._erp && <b className="text-primary"> • ERP {o._erp}</b>}</>
-                  : <>Pedido ERP: <b className="text-foreground">{o.codigo_importacao || o.codigo}</b></>} • Cliente {o.cliente_codigo}</p>
+                  : <>{mpzNumber && <>Pedido <b className="text-foreground">#{mpzNumber}</b> • </>}Pedido ERP: <b className="text-foreground">{o.codigo_importacao || o.codigo}</b></>} • Cliente {o.cliente_codigo}</p>
                 {!o._local && o.ordem_faturamento && <p className="text-xs text-muted-foreground">OF {o.ordem_faturamento}</p>}
                 <p className="text-muted-foreground">{fmtDate(o.data_emissao)}</p>
                 <StockLogLink diff={logOf(o)} label={o._local ? `#${o.codigo}` : `ERP ${o.codigo_importacao || o.codigo}`} />
@@ -292,7 +297,7 @@ function OrderDetail({ order, onClose, cloneStore, storeName }: { order: any | n
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         {order && (
           <>
-            <DialogHeader><DialogTitle>Pedido ERP {order.codigo_importacao || order.codigo}</DialogTitle></DialogHeader>
+            <DialogHeader><DialogTitle>{mpz?.order_number != null ? `Pedido #${mpz.order_number} • ` : ''}Pedido ERP {order.codigo_importacao || order.codigo}</DialogTitle></DialogHeader>
             <div className="grid gap-1 text-sm sm:grid-cols-2">
               <p><b>Cliente:</b> {order._client?.name || '-'} ({order.cliente_codigo})</p>
               <p><b>Emissão:</b> {fmtDate(order.data_emissao)}</p>

@@ -397,3 +397,4 @@
 - [ ] Validar em campo com um vendedor (modo avião) após publicar.
 - [ ] Pedido enviado da fila não leva frete e status de pagamento online; depende de decisão do usuário (unificar a gravação).
 
+- [ ] Pedidos emitidos direto no ERP na aba Pedidos: depende de trocar `scripts/dicolore/sync_dicolore_financeiro_v5.py` no computador do ERP (servidor já pronto).
