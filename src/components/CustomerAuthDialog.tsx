@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { refreshAccessAfterSignIn } from "@/lib/sessionCleanup";
 import { getVerifiedUser } from '@/lib/authSession';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -124,6 +126,7 @@ export default function CustomerAuthDialog({
     if (!open) setNotice(null);
   }, [open]);
   const { signIn, signUp, user } = useAuth();
+  const queryClient = useQueryClient();
   const upsertProfile = useUpsertCustomerProfile();
   const { data: savedProfile } = useCustomerProfile(user?.id, storeId);
   const showCodeTab = storeSlug === "dicolore" || storeSlug === "dicoloresenses";
@@ -183,6 +186,8 @@ export default function CustomerAuthDialog({
     if (error) {
       toast.error(error.message === "Invalid login credentials" ? "Email ou senha incorretos" : error.message);
     } else {
+      // Permissões são sempre relidas com a conta que acabou de entrar, nunca de uma resposta anterior.
+      refreshAccessAfterSignIn(queryClient);
       // DiColore: a entrada por e-mail é só da equipe; conta antiga de cliente não entra mais.
       if (currentSlug() === "dicolore" && shouldDisconnectLegacyAccount({ slug: "dicolore", isStaff: false, serverAnswer: await fetchLegacyCustomerAccount() })) {
         await supabase.auth.signOut();
@@ -230,6 +235,7 @@ export default function CustomerAuthDialog({
     if (error) {
       toast.error("Código ou senha incorretos. Confira com o seu representante.");
     } else {
+      refreshAccessAfterSignIn(queryClient);
       toast.success("Login realizado!");
       onOpenChange(false);
     }

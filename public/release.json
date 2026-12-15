@@ -2,6 +2,6 @@
   "stores": [
     "dicolore"
   ],
-  "release": "2026-12-14-finalizacao-sem-travamento",
-  "message": "Finalização de pedidos corrigida. Clientes entram pelo Código de Cliente e senha. Ao atualizar, seu carrinho e sua conexão são mantidos."
+  "release": "2026-12-15-entrada-apos-desconexao",
+  "message": "Entrada corrigida para quem foi desconectado pelo painel. Ao atualizar, seu carrinho e sua conexão são mantidos."
 }

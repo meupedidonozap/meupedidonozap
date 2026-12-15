@@ -41,6 +41,7 @@ import TopLoadingBar from './components/TopLoadingBar';
 import { installNativeWhatsAppLinks } from './lib/nativeWhatsApp';
 import { toast } from 'sonner';
 import { isAccessQuery } from './lib/dicoloreMenu';
+import { watchAccountChanges } from './lib/sessionCleanup';
 
 // APK: WhatsApp links leave the WebView through the native launcher.
 installNativeWhatsAppLinks(() => toast.error('Não foi possível abrir o WhatsApp. Copie a mensagem e envie manualmente.'));
@@ -55,6 +56,9 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+// Saiu ou trocou de conta: nada da conta anterior fica em memória; o carrinho não é tocado.
+watchAccountChanges(queryClient);
 
 const persister = createAsyncStoragePersister({
   storage: {
