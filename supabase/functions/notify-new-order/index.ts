@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import webpush from "npm:web-push@3.6.7";
+import { staffUserIdsForSeller } from "./recipients.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -21,7 +22,7 @@ Deno.serve(async (req) => {
     if (!VAPID_PRIVATE) throw new Error("VAPID_PRIVATE_KEY not configured");
     webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC, VAPID_PRIVATE);
 
-    const { order_id } = await req.json();
+    const { order_id, dry_run } = await req.json();
     if (!order_id) return new Response(JSON.stringify({ error: "order_id required" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
     const supabase = createClient(
@@ -74,8 +75,32 @@ Deno.serve(async (req) => {
       sellerIds = (recipients || []).map((r: any) => r.id);
     }
 
-    // Push subscriptions: vendedores da carteira + todos os admins da loja
+    // Equipe que atende o representante: o vendedor e cada televendas que o
+    // tem na lista. O aparelho é achado pelo usuário, não por um vendedor fixo.
+    let staffUserIds: string[] = [];
+    if (sellerCode) {
+      const { data: staff, error: sErr } = await supabase
+        .from("store_users")
+        .select("user_id, seller_codes, is_active")
+        .eq("store_id", order.store_id)
+        .eq("is_active", true);
+      if (sErr) throw sErr;
+      staffUserIds = staffUserIdsForSeller(staff || [], sellerCode);
+    }
+
+    // Push subscriptions: equipe da carteira + todos os admins da loja
     const byEndpoint = new Map<string, any>();
+
+    if (staffUserIds.length > 0) {
+      const { data: staffSubs } = await supabase
+        .from("push_subscriptions")
+        .select("id, endpoint, p256dh, auth")
+        .eq("store_id", order.store_id)
+        .eq("kind", "seller")
+        .in("user_id", staffUserIds)
+        .eq("is_active", true);
+      for (const s of staffSubs || []) byEndpoint.set((s as any).endpoint, s);
+    }
 
     if (sellerIds.length > 0) {
       const { data: sellerSubs } = await supabase
@@ -96,6 +121,11 @@ Deno.serve(async (req) => {
     for (const s of adminSubs || []) byEndpoint.set((s as any).endpoint, s);
 
     const subs = Array.from(byEndpoint.values());
+
+    // Conferência sem enviar nada: só devolve as contagens.
+    if (dry_run === true) {
+      return new Response(JSON.stringify({ ok: true, dry_run: true, recipients: sellerIds.length, staff: staffUserIds.length, subscriptions: subs.length }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
 
     if (subs.length === 0) {
       return new Response(JSON.stringify({ ok: true, recipients: sellerIds.length, sent: 0, skipped: "no subscriptions" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });

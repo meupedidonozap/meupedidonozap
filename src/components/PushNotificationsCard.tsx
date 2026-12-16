@@ -18,14 +18,14 @@ interface Props {
 export function PushNotificationsCard({ storeId }: Props) {
   const { data: sellerId, isLoading: loadingSeller } = useMySellerId(storeId);
   const { data: role, isLoading: loadingRole } = useMyPushRole(storeId);
-  const kind: 'seller' | 'admin' = sellerId ? 'seller' : 'admin';
-  const eligible = !!sellerId || role === 'admin';
+  const kind: 'seller' | 'admin' = sellerId || role === 'staff' ? 'seller' : 'admin';
+  const eligible = !!sellerId || role === 'admin' || role === 'staff';
   const { data: status } = useMyPushSubscription(storeId, eligible);
   const enable = useEnablePush(storeId, sellerId, kind);
   const disable = useDisablePush();
 
   if (loadingSeller || loadingRole) return null;
-  if (!eligible) return null; // nem vendedor nem admin
+  if (!eligible) return null; // nem equipe nem admin
 
   const supported = pushSupported();
   const subscribed = !!status?.subscribed;

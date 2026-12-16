@@ -71,13 +71,13 @@ export function useMySellerId(storeId: string | undefined) {
   });
 }
 
-/** Papel do usuário para push: 'seller' (tem vendedor vinculado) ou 'admin' (admin da loja/plataforma). */
+/** Papel do usuário para push: 'admin' (admin da loja/plataforma) ou 'staff' (equipe com representantes na lista). */
 export function useMyPushRole(storeId: string | undefined) {
   const { user } = useAuth();
   return useQuery({
     queryKey: ['my-push-role', storeId, user?.id],
     queryFn: async () => {
-      if (!storeId || !user) return null as 'admin' | null;
+      if (!storeId || !user) return null as 'admin' | 'staff' | null;
       const { data: sa } = await supabase
         .from('store_admins')
         .select('id')
@@ -90,7 +90,18 @@ export function useMyPushRole(storeId: string | undefined) {
         .select('id')
         .eq('user_id', user.id)
         .maybeSingle();
-      return pa ? ('admin' as const) : null;
+      if (pa) return 'admin' as const;
+      // Vendedor ou televendas: o aviso é entregue pelo usuário, cobrindo
+      // todos os representantes da sua lista, mesmo sem vendedor vinculado.
+      const { data: su } = await supabase
+        .from('store_users')
+        .select('seller_codes')
+        .eq('store_id', storeId)
+        .eq('user_id', user.id)
+        .eq('is_active', true)
+        .maybeSingle();
+      const codes: unknown[] = Array.isArray((su as any)?.seller_codes) ? (su as any).seller_codes : [];
+      return codes.some((c) => String(c ?? '').trim() !== '') ? ('staff' as const) : null;
     },
     enabled: !!storeId && !!user,
   });
@@ -134,7 +145,6 @@ export function useEnablePush(
     mutationFn: async () => {
       if (!pushSupported()) throw new Error('Notificações push não são suportadas neste navegador.');
       if (!storeId || !user) throw new Error('Usuário não autenticado nesta loja.');
-      if (kind === 'seller' && !sellerId) throw new Error('Usuário não está vinculado a um vendedor.');
 
       const permission = await Notification.requestPermission();
       if (permission !== 'granted') throw new Error('Permissão de notificações negada.');
@@ -161,7 +171,7 @@ export function useEnablePush(
       // uma inscrição cadastrada por outro usuário e a RLS escondia a linha).
       const { error: rpcError } = await supabase.rpc('upsert_push_subscription', {
         p_store_id: storeId,
-        p_seller_id: kind === 'seller' ? sellerId! : null,
+        p_seller_id: kind === 'seller' ? sellerId ?? null : null,
         p_kind: kind,
         p_endpoint: endpoint,
         p_p256dh: p256dh,
